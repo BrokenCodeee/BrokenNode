@@ -3,6 +3,19 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.34
+
+### Changed
+- **17) tcptun is no longer in the transport list.** It is the same tunnel
+  as **10) gre → 3) inside TCP**, which is where it is made now. Existing
+  tcptun tunnels and share codes work as before, and 17 typed by habit
+  still makes it (the number stays taken).
+
+### فارسی
+- **گزینهٔ ۱۷ (tcptun) از فهرست ترنسپورت‌ها حذف شد.** همان تانل از مسیر
+  **۱۰) gre ← ۳) داخل TCP** ساخته می‌شود. تانل‌ها و share codeهای قبلی tcptun مثل قبل
+  کار می‌کنند.
+
 ## 2.8.33
 
 ### Added

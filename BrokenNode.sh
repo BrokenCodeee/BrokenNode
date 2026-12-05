@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.33"
+VERSION="2.8.34"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -656,7 +656,6 @@ pick_transport(){
   echo -e "  ${C_D}── raw carriers (TUN over a protocol) ────────${C_N}" >&2
   echo    "  15) udp       TUN over UDP" >&2
   echo    "  16) icmp      TUN over ICMP echo" >&2
-  echo    "  17) tcptun    TUN over one TCP connection (paths that drop GRE and UDP)" >&2
   echo -e "  ${C_D}──────────────────────────────────────────────${C_N}" >&2
   echo -e "  ${C_D}Type a number or a name (e.g. mtcp). 0 = cancel.${C_N}" >&2
   local n
@@ -676,7 +675,13 @@ pick_transport(){
       10|gre) pick_gre_carrier; return ;; 11|gretap) echo gretap; return ;;
       12|ipip) echo ipip; return ;;     13|sit) echo sit; return ;;
       14|l2tp) echo l2tp; return ;;     15|udp) echo udp; return ;;
-      16|icmp) echo icmp; return ;;     17|tcptun) echo tcptun; return ;;
+      16|icmp) echo icmp; return ;;
+      17|tcptun)
+        # 17 was tcptun on its own; it is 10) gre → 3) inside TCP now (the
+        # same tunnel). The number stays taken so an old habit never lands
+        # on another transport.
+        info "tcptun is now under 10) gre → 3) inside TCP." >&2
+        echo tcptun; return ;;
       18|wireguard|wg) echo wireguard; return ;;
       *) err "'$n' is not one of the choices." ;;
     esac
