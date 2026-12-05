@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.32"
+VERSION="2.8.33"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -239,7 +239,7 @@ harden_cfg_dir(){
 # is_tunnel_transport is true for the point-to-point tunnels that need address
 # fields rather than a bind port: the kernel tunnels and the raw udp/icmp carriers.
 is_tunnel_transport(){
-  case "$1" in gre|gretap|ipip|sit|l2tp|udp|icmp|tcptun) return 0 ;; *) return 1 ;; esac
+  case "$1" in gre|gretap|ipip|sit|l2tp|wireguard|udp|icmp|tcptun) return 0 ;; *) return 1 ;; esac
 }
 
 # transport_family groups transports by the config fields they need, which is
@@ -331,7 +331,7 @@ cfg_scan(){
   python3 - "$CFG_DIR" "$1" "$2" "${3:-}" <<'PYEOF2'
 import json, os, sys, glob
 d, mode, excl, key = sys.argv[1:5]
-P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "udp", "icmp", "tcptun")
+P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "wireguard", "udp", "icmp", "tcptun")
 for f in sorted(glob.glob(os.path.join(d, "*.json"))):
     if os.path.basename(f)[:-5] == excl:
         continue
@@ -371,6 +371,9 @@ for f in sorted(glob.glob(os.path.join(d, "*.json"))):
         # space on this server, so for either one both kinds are taken.
         if key in ("udp", "l2tp") and t == "l2tp" and (c.get("l2tp_encap") or "udp") == "udp":
             print(c.get("l2tp_port") or 1701)
+            continue
+        if t == "wireguard" and key in ("udp", "l2tp"):
+            print(c.get("carrier_port") or 51820)  # the same UDP port space
             continue
         cp = t if t in ("udp", "icmp") else ("tcp" if t == "tcptun" else None)
         if cp == key or (key == "l2tp" and cp == "udp"):
@@ -468,6 +471,8 @@ def used_ports(proto, excl):
             used.add(int(c.get("l2tp_port") or 1701))
         if t in ("udp", "icmp", "tcptun"):
             used.add(int(c.get("carrier_port") or 6262))
+        if t == "wireguard":
+            used.add(int(c.get("carrier_port") or 51820))
     flag = "-Hlnu" if proto == "udp" else "-Hlnt"
     for line in sh("ss", flag).splitlines():
         f = line.split()
@@ -647,6 +652,7 @@ pick_transport(){
   echo    "  12) ipip      IP-in-IP, lowest overhead" >&2
   echo    "  13) sit       6in4 (IPv6 over IPv4)" >&2
   echo    "  14) l2tp      L2TPv3 tunnel+session" >&2
+  echo -e "  18) wireguard WireGuard, encrypted, UDP ${C_G}(lowest latency: games, calls)${C_N}" >&2
   echo -e "  ${C_D}── raw carriers (TUN over a protocol) ────────${C_N}" >&2
   echo    "  15) udp       TUN over UDP" >&2
   echo    "  16) icmp      TUN over ICMP echo" >&2
@@ -655,7 +661,7 @@ pick_transport(){
   echo -e "  ${C_D}Type a number or a name (e.g. mtcp). 0 = cancel.${C_N}" >&2
   local n
   while :; do
-    n=$(ask "Choice [1-17]" "1")
+    n=$(ask "Choice [1-18]" "1")
     case "$n" in
       0) echo ""; return ;;
       1|tcp) echo tcp; return ;;        2|mtcp) echo mtcp; return ;;
@@ -671,6 +677,7 @@ pick_transport(){
       12|ipip) echo ipip; return ;;     13|sit) echo sit; return ;;
       14|l2tp) echo l2tp; return ;;     15|udp) echo udp; return ;;
       16|icmp) echo icmp; return ;;     17|tcptun) echo tcptun; return ;;
+      18|wireguard|wg) echo wireguard; return ;;
       *) err "'$n' is not one of the choices." ;;
     esac
   done
@@ -697,7 +704,7 @@ pick_encryption(){
   local tr="$1"
   # The kernel tunnels (encrypt at the service) take no encryption layer.
   case "$tr" in
-    gre|gretap|ipip|sit|l2tp) echo none; return ;;
+    gre|gretap|ipip|sit|l2tp|wireguard) echo none; return ;;
   esac
   # udp/icmp seal each datagram: offer aead/none (a stream cipher cannot key
   # packets that may be lost or reordered).
@@ -1090,7 +1097,7 @@ write_tunnel_cfg(){
   # them is filtered or unreliable (gre, gretap, ipip, sit and l2tp run over
   # either; both ends must use the same). udp and icmp are IPv4 only.
   local fam=4 isfam=is_ipv4 myip
-  case "$tr" in gre|gretap|ipip|sit|l2tp)
+  case "$tr" in gre|gretap|ipip|sit|l2tp|wireguard)
     local f6; f6=$(ask "Connect the two servers over  1) IPv4   2) IPv6 (when IPv4 is filtered or unreliable)" "1")
     if [ "$f6" = 2 ]; then
       fam=6; isfam=is_ipv6
@@ -1175,6 +1182,16 @@ write_tunnel_cfg(){
         if [ "$lp" -lt 1 ] || [ "$lp" -gt 65535 ]; then warn "Port must be 1-65535; using $dlp"; lp=$dlp; fi
         extra="$extra \"l2tp_port\": $lp,"
       fi
+      ;;
+    wireguard)
+      # Each WireGuard tunnel on this server listens on its own UDP port;
+      # both ends use the same one. Its keys come from the token.
+      local dwp=51820 wp
+      [ "$role" = server ] && dwp=$(bnpy alloc port udp "$name")
+      wp=$(auto_or_ask "$role" "WireGuard UDP port (same on both ends)" "$dwp")
+      case "$wp" in ''|*[!0-9]*) wp=$dwp ;; esac
+      if [ "$wp" -lt 1 ] || [ "$wp" -gt 65535 ]; then warn "Port must be 1-65535; using $dwp"; wp=$dwp; fi
+      extra="$extra\"carrier_port\": $wp,"
       ;;
     udp|icmp|tcptun)
       # Each tunnel on this server needs its own carrier port: a second udp
@@ -1553,7 +1570,7 @@ lvn(){ local v="${LV[$1]:-0}"; v="${v%% *}"; case "$v" in ''|*[!0-9]*) echo 0 ;;
 cfg_info(){
   python3 - "$1" <<'PYEOF'
 import json,sys
-P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "udp", "icmp", "tcptun")
+P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "wireguard", "udp", "icmp", "tcptun")
 try:
     c = json.load(open(sys.argv[1]))
 except Exception:
@@ -2373,7 +2390,7 @@ speed_test(){
     return
   fi
   case "$tr" in
-    gre|gretap|ipip|sit|l2tp|udp|icmp|tcptun) : ;;
+    gre|gretap|ipip|sit|l2tp|wireguard|udp|icmp|tcptun) : ;;
     *) if [ "$role" != server ]; then
          warn "For $tr the test runs on the Iran relay (the server that forwards the users' ports)."
          echo -e "  ${C_D}Its tunnel opens the test streams and this server answers them. Open this menu there.${C_N}"
@@ -3193,7 +3210,7 @@ change_direction(){
 tunnel_summary(){
   python3 - "$1" <<'PYEOF'
 import json,sys
-P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "udp", "icmp", "tcptun")
+P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "wireguard", "udp", "icmp", "tcptun")
 try:
     c = json.load(open(sys.argv[1]))
 except Exception:
@@ -3725,7 +3742,7 @@ bnshare(){
   python3 - "$@" <<'PYEOF'
 import glob, ipaddress, json, os, re, sys, zlib
 
-P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "udp", "icmp", "tcptun")
+P2P = ("gre", "gretap", "ipip", "sit", "l2tp", "wireguard", "udp", "icmp", "tcptun")
 # What belongs to ONE server and never travels to the other: its user ports,
 # quotas and proxy, where it delivers, its device name, its extra local
 # addresses and its certificate files.

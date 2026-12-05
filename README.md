@@ -163,7 +163,7 @@ encryption layer decides what they look like on the way.
 `tcp` · `mtcp` · `mptcp` · `ws` · `tcpnomux` · `kcp` · `sctp`
 
 **Point-to-point tunnels** (both servers' real IPs + a private address pair):
-`gre` · `gretap` · `ipip` · `sit` · `l2tp` (kernel) · `udp` · `icmp` · `tcptun` (TUN)
+`gre` · `gretap` · `ipip` · `sit` · `l2tp` · `wireguard` (kernel) · `udp` · `icmp` · `tcptun` (TUN)
 
 **Encryption:** `none` · `obfs` (AES-CTR keystream) · `aead`
 (ChaCha20-Poly1305, authenticated — recommended) · `tls` (real HTTPS with a
@@ -185,6 +185,7 @@ and, on the end that connects, `tls_fingerprint` and `tls_fragment`.
 | `ipip` | Kernel IP-in-IP. Lowest overhead, IPv4 only | `ipip` module, root |
 | `sit` | Kernel 6in4: IPv6 over IPv4. Tunnel addresses are **IPv6** | `sit` module, root |
 | `l2tp` | Kernel L2TPv3 over UDP or IP | `l2tp_eth`/`l2tp_netlink`, root |
+| `wireguard` | Kernel WireGuard over UDP: encrypted in the kernel, lowest latency (games, calls). Keys come from the token | Linux ≥ 5.6 (`wireguard` module), root |
 | `udp` / `icmp` | TUN over plain UDP / ICMP echo between the two servers' real IPs | root; an `icmp` server stops answering normal pings while it runs |
 | `tcptun` | TUN over one TCP connection (the foreign server dials the Iran server's carrier port). For paths that drop GRE and UDP; slower than both (TCP inside TCP) | root |
 
@@ -221,6 +222,19 @@ opens. *Duplicate UDP packets*, which only `quic` could carry, went with it.
 
 The kernel tunnels (`gre`, `gretap`, `ipip`, `sit`, `l2tp`) take no encryption
 layer: the kernel moves the packets, so encrypt at the service (TLS) if you need it.
+
+**WireGuard (`wireguard`, menu 18):** the kernel's own WireGuard between the two
+servers — encrypted and authenticated in the kernel, over UDP, with no
+userspace hop, so it has the lowest latency of the encrypted transports: the
+one for games and calls. Nothing extra to set: both ends derive their keys
+from the tunnel's token (the token itself never crosses), and each listens on
+`carrier_port` (UDP, the same on both; default 51820) and keeps the session
+warm, so either end can bring it back after a restart. Needs Linux 5.6 or newer
+with the `wireguard` module on both servers; the `wg` tool is not needed.
+Doctor shows the last handshake: none means the other end is down, the two
+tokens differ, or the UDP port is blocked. Note: WireGuard's handshake is
+easy for a filter to recognise; where it is blocked, use `gre` inside UDP or
+`udp`.
 
 **GRE inside UDP (`fou_port`):** many paths (often inside Iran) drop GRE's own
 protocol (IP protocol 47) but pass UDP. With `fou_port` the same kernel GRE
@@ -718,7 +732,7 @@ user ──► Iran relay :2052 ──[ tunnel ]──► foreign node ──►
 `tcp` · `mtcp` · `mptcp` · `ws` · `tcpnomux` · `kcp` · `sctp`
 
 **تونل‌های نقطه‌به‌نقطه** (IP واقعی هر دو سرور + یک جفت آدرس خصوصی):
-`gre` · `gretap` · `ipip` · `sit` · `l2tp` (کرنلی) · `udp` · `icmp` (TUN)
+`gre` · `gretap` · `ipip` · `sit` · `l2tp` · `wireguard` (کرنلی) · `udp` · `icmp` (TUN)
 
 **رمزنگاری:** `none` · `obfs` (کی‌استریم AES-CTR) · `aead`
 (ChaCha20-Poly1305 با احراز اصالت — پیشنهادی) · `tls` (HTTPS واقعی با گواهی:
@@ -740,6 +754,7 @@ self-signed، فایل یا Let's Encrypt) · `reality` (HTTPS یک سایت و�
 | `ipip` | IP-in-IP کرنلی؛ کمترین سربار، فقط IPv4 | ماژول `ipip`، روت |
 | `sit` | 6in4 کرنلی: IPv6 روی IPv4؛ آدرس‌های تونل **IPv6** هستند | ماژول `sit`، روت |
 | `l2tp` | L2TPv3 کرنلی روی UDP یا IP | `l2tp_eth`/`l2tp_netlink`، روت |
+| `wireguard` | WireGuard کرنلی روی UDP: رمزنگاری داخل کرنل، کمترین تأخیر (بازی، تماس)؛ کلیدها از توکن ساخته می‌شوند | لینوکس ۵.۶ به بالا (ماژول `wireguard`)، روت |
 | `udp` / `icmp` | TUN روی UDP ساده / ICMP echo بین IP واقعی دو سرور | روت؛ سرورِ `icmp` تا وقتی بالاست به پینگ معمولی جواب نمی‌دهد |
 
 منو این دو را جدا از هم می‌پرسد: اول ترنسپورت را انتخاب می‌کنی، بعد می‌پرسد

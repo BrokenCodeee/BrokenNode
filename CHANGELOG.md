@@ -3,6 +3,38 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.33
+
+### Added
+- **WireGuard (`wireguard`, menu 18): an encrypted kernel tunnel for games
+  and calls.** The kernel's own WireGuard between the two servers, over UDP:
+  encrypted and authenticated in the kernel with no userspace hop, so the
+  lowest latency of the encrypted transports. Nothing extra to set up: both
+  ends derive their keys from the tunnel's token (it never crosses), and each
+  listens on one UDP port (the same on both, default 51820) and keeps the
+  session warm, so either end brings it back after a restart. Users' ports,
+  the speed test, live stats and the link between the two servers work as
+  on gre. Doctor shows the last handshake (none: the other end is down, the
+  tokens differ, or the UDP port is blocked). Needs Linux 5.6+ (the
+  `wireguard` module) on both servers; the `wg` tool is not needed. Its
+  handshake is easy for a filter to recognise: where it is blocked, use gre
+  inside UDP or udp.
+
+### Fixed
+- **sctp: a connection could fail for nothing and leave a dead one behind.**
+  The connect was interrupted by the Go runtime's own signal, the kernel
+  restarted it and found it already connected, and the library called that
+  a failure and closed it. It now dials again.
+
+### فارسی
+- **WireGuard (`wireguard`، منوی ۱۸): تانل کرنلی رمزنگاری‌شده برای بازی و تماس.**
+  WireGuard خود کرنل بین دو سرور روی UDP: رمزنگاری داخل کرنل و بدون برنامهٔ واسط،
+  یعنی کمترین تأخیر بین ترنسپورت‌های رمزدار. تنظیم اضافه ندارد: کلیدهای هر دو سر
+  از توکن تانل ساخته می‌شوند و فقط یک پورت UDP (هر دو سر یکی، پیش‌فرض 51820) لازم است.
+  روی هر دو سرور لینوکس ۵.۶ به بالا لازم است. دست‌دادن WireGuard برای فیلتر قابل
+  تشخیص است؛ جایی که بسته باشد از gre داخل UDP یا udp استفاده کنید.
+- **sctp:** اتصال‌هایی که بی‌دلیل خطا می‌دادند رفع شد.
+
 ## 2.8.32
 
 ### Changed
