@@ -232,9 +232,17 @@ from the tunnel's token (the token itself never crosses), and each listens on
 warm, so either end can bring it back after a restart. Needs Linux 5.6 or newer
 with the `wireguard` module on both servers; the `wg` tool is not needed.
 Doctor shows the last handshake: none means the other end is down, the two
-tokens differ, or the UDP port is blocked. Note: WireGuard's handshake is
-easy for a filter to recognise; where it is blocked, use `gre` inside UDP or
-`udp`.
+tokens differ, or the UDP port is blocked.
+
+**Disguise (`wg_obfs`, asked when you create it; Tune → disguise):**
+WireGuard's packets have a fixed look (their first bytes, the handshake
+sizes), and many paths block it by that — often IPv4 in Iran, while IPv6
+passes. With the disguise on, a small relay in the tunnel's own process
+rewrites every packet so no fixed byte or size is left, and restores it at
+the other end; the kernel still does the encryption. It costs 5 bytes a
+packet and about 0.04 ms a round trip. Both ends must match (the share code
+carries it). If WireGuard only works for you over IPv6, turn it on and try
+IPv4: the IPv4 route is often the shorter one, so the ping is lower.
 
 **GRE inside UDP (`fou_port`):** many paths (often inside Iran) drop GRE's own
 protocol (IP protocol 47) but pass UDP. With `fou_port` the same kernel GRE
@@ -698,7 +706,7 @@ self-signed، فایل یا Let's Encrypt) · `reality` (HTTPS یک سایت و�
 | `ipip` | IP-in-IP کرنلی؛ کمترین سربار، فقط IPv4 | ماژول `ipip`، روت |
 | `sit` | 6in4 کرنلی: IPv6 روی IPv4؛ آدرس‌های تونل **IPv6** هستند | ماژول `sit`، روت |
 | `l2tp` | L2TPv3 کرنلی روی UDP یا IP | `l2tp_eth`/`l2tp_netlink`، روت |
-| `wireguard` | WireGuard کرنلی روی UDP: رمزنگاری داخل کرنل، کمترین تأخیر (بازی، تماس)؛ کلیدها از توکن ساخته می‌شوند | لینوکس ۵.۶ به بالا (ماژول `wireguard`)، روت |
+| `wireguard` | WireGuard کرنلی روی UDP: رمزنگاری داخل کرنل، کمترین تأخیر (بازی، تماس)؛ کلیدها از توکن ساخته می‌شوند. «استتار» (`wg_obfs`) آن را از فیلترهایی که WireGuard را می‌بندند (اغلب IPv4 در ایران) پنهان می‌کند | لینوکس ۵.۶ به بالا (ماژول `wireguard`)، روت |
 | `udp` / `icmp` | TUN روی UDP ساده / ICMP echo بین IP واقعی دو سرور | روت؛ سرورِ `icmp` تا وقتی بالاست به پینگ معمولی جواب نمی‌دهد |
 
 منو این دو را جدا از هم می‌پرسد: اول ترنسپورت را انتخاب می‌کنی، بعد می‌پرسد

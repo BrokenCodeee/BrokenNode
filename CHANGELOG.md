@@ -3,6 +3,28 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.38
+
+### Added
+- **WireGuard disguise (`wg_obfs`).** Plain WireGuard is easy to recognise
+  and is blocked on many paths, often IPv4 in Iran, so it only worked over
+  IPv6, whose route can be longer (a higher ping than kcp on IPv4). With
+  the disguise on, a small relay in the tunnel's process rewrites each
+  packet so no fixed byte or handshake size is left; the kernel still
+  encrypts. Cost: 5 bytes a packet and about 0.04 ms a round trip. It is
+  asked when a WireGuard tunnel is made (Enter = on), can be switched in
+  tunnel → 11) Tune, and is carried by the share code: **both ends must
+  match.** Health check suggests it when WireGuard gets no handshake.
+
+### فارسی
+- **استتار WireGuard (`wg_obfs`).** WireGuard معمولی به‌راحتی شناخته و در خیلی از
+  مسیرها (اغلب IPv4 در ایران) بسته می‌شود، پس فقط روی IPv6 کار می‌کرد که مسیرش ممکن است
+  طولانی‌تر باشد (پینگ بالاتر از kcp روی IPv4). با روشن کردن استتار، یک رله کوچک داخل
+  پروسس تانل هر بسته را طوری تغییر می‌دهد که هیچ بایت یا اندازهٔ ثابتی نماند؛ رمزنگاری
+  همچنان در کرنل است. هزینه: ۵ بایت در هر بسته و حدود ۰٫۰۴ میلی‌ثانیه. موقع ساخت تانل
+  WireGuard پرسیده می‌شود (Enter = روشن)، از تانل ← ۱۱) Tune عوض می‌شود و share code آن را
+  منتقل می‌کند: **هر دو طرف باید یکسان باشند.**
+
 ## 2.8.37
 
 ### Removed

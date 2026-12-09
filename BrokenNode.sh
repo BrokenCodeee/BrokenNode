@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.37"
+VERSION="2.8.38"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -1197,6 +1197,10 @@ write_tunnel_cfg(){
       case "$wp" in ''|*[!0-9]*) wp=$dwp ;; esac
       if [ "$wp" -lt 1 ] || [ "$wp" -gt 65535 ]; then warn "Port must be 1-65535; using $dwp"; wp=$dwp; fi
       extra="$extra\"carrier_port\": $wp,"
+      # Plain WireGuard is blocked on many paths (IPv4 in Iran): its packets
+      # have a fixed look. Disguised, they do not; it costs ~0.04 ms.
+      echo -e "  ${C_D}  Disguise hides WireGuard from filters that block it (often IPv4 in Iran); ~0.04 ms more.${C_N}" >&2
+      if yes_no "Disguise WireGuard? (same on both ends) Y/n" y; then extra="$extra\"wg_obfs\": true,"; fi
       ;;
     udp|icmp|tcptun)
       # Each tunnel on this server needs its own carrier port: a second udp
@@ -3044,6 +3048,13 @@ tune_tunnel(){
         v=$(ask "  l2tp_encap (udp/ip) [${cur:-udp}]" ""); [ -n "$v" ] && jset "$work" l2tp_encap "$v"
         cur="$(jget "$cfg" l2tp_port)"
         v=$(ask "  l2tp_port (udp encap, same on both ends) [${cur:-1701}]" ""); [ -n "$v" ] && jset "$work" l2tp_port "$v" int ;;
+      wireguard)
+        cur="$(jget "$cfg" carrier_port)"
+        v=$(ask "  carrier_port (UDP port, same on both ends) [${cur:-51820}]" ""); [ -n "$v" ] && jset "$work" carrier_port "$v" int
+        cur="$( [ "$(jget "$cfg" wg_obfs)" = True ] && echo on || echo off)"
+        echo -e "  ${C_D}Disguise hides WireGuard from filters that block it (often IPv4 in Iran); ~0.04 ms more.${C_N}"
+        v=$(ask "  disguise (on/off, same on both ends) [$cur]" "")
+        case "$v" in on|y|Y|yes) jset "$work" wg_obfs true bool ;; off|n|N|no) jset "$work" wg_obfs "" del ;; esac ;;
       udp|icmp|tcptun)
         cur="$(jget "$cfg" carrier_port)"
         local what='udp port'; [ "$tr" = icmp ] && what='icmp tunnel id'; [ "$tr" = tcptun ] && what='tcp port'
