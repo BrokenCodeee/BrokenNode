@@ -346,9 +346,6 @@ server's CPU, RAM and load, the tunnel's own CPU and memory, and the network
 card. One light process draws it (about 1% of a core); any key goes back.
 Traffic totals are kept across restarts and updates, for every transport.
 
-**Icons**: each page shows its pixel-art icon beside the title. They are off
-when the output is not a terminal or the terminal is under 72x34; `BN_ICONS=0`
-or `NO_COLOR=1` turns them off.
 
 **Logs** (→ 4 on a tunnel's page): this tunnel's log on this server — live,
 the recent lines, or problems only.
@@ -834,9 +831,6 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 ترافیک (این اجرا و کل)، CPU و RAM و بار سرور، CPU و حافظهٔ خود تانل و کارت شبکه را نشان
 می‌دهد. یک پروسس سبک آن را می‌کشد (حدود ۱٪ یک هسته)؛ با زدن هر کلیدی برمی‌گردی.
 
-**آیکون‌ها**: هر صفحه آیکون پیکسلی خودش را کنار عنوان دارد. وقتی خروجی ترمینال نیست یا
-ترمینال کوچک‌تر از 72x34 است نمایش داده نمی‌شوند؛ با `BN_ICONS=0` یا `NO_COLOR=1` خاموش
-می‌شوند.
 
 **تانل وصل است و تست سرعت خوب است، ولی کانفیگ کار نمی‌کند؟** تست سرعت از پورت‌های
 فوروارد عبور نمی‌کند، پس این مشکل را نمی‌بیند. روی سرور ایران **Diagnose** را بزن

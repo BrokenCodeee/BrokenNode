@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.36"
+VERSION="2.8.37"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -1302,7 +1302,7 @@ EOF
 create_tunnel(){
   need_root; ensure_core || return; mkdir -p "$CFG_DIR"; harden_cfg_dir; write_template
   local role="$1" name tr enc ka kmode kdata kparity
-  banner create_tunnel; ui_crumb "Create tunnel" "${role^} (this server is the $([ "$role" = server ] && echo Iran relay || echo foreign end))"; echo
+  banner; ui_crumb "Create tunnel" "${role^} (this server is the $([ "$role" = server ] && echo Iran relay || echo foreign end))"; echo
   name=$(ask "Instance name" "main"); name="$(echo "$name" | tr -cd 'A-Za-z0-9_-')"; [ -z "$name" ] && name=main
   if [ -f "$CFG_DIR/$name.json" ]; then local o; o=$(ask "'$name' exists. Overwrite? y/N" "N"); case "$o" in y|Y) :;; *) warn "Cancelled."; return;; esac; fi
   tr=$(pick_transport)
@@ -1437,7 +1437,7 @@ EOF
 # service behind it, the firewall and NAT rules, with the fix for each problem.
 diagnose(){
   local n="$1"
-  banner diagnose; ui_crumb "Manage tunnels" "$n" "Diagnose"; echo
+  banner; ui_crumb "Manage tunnels" "$n" "Diagnose"; echo
   "$BIN" doctor -c "$CFG_DIR/$n.json" 2>&1 | sed \
     -e "s/\[FAIL\]/$(printf '%b' "$C_R")[FAIL]$(printf '%b' "$C_N")/" \
     -e "s/\[WARN\]/$(printf '%b' "$C_Y")[WARN]$(printf '%b' "$C_N")/" \
@@ -1659,84 +1659,6 @@ users_of(){
 }
 
 # header — the line every page starts with.
-# Pixel-art icons (BrokenNode V6 Grip pack): 24 x 21 pixels each, one
-# letter per pixel ("." = none) from the palette below; drawn two pixels a
-# character with half blocks by ui_icon.
-declare -A ICON_PAL=([a]=D6B47C [b]=AC8450 [c]=393631 [d]=302820 [e]=5D5950 [f]=7B8064 [g]=EDE6D5 [h]=BD6656 [i]=9DB47C [j]=272925 [k]=B99865 [l]=47433D [m]=625C4E [n]=D9DFCB [o]=E3C16E [p]=918675 [q]=747065)
-declare -A ICON_PX=(
-  [coding]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbaaaeeeeaaabbb..... ...babbbbqccqbbbbeb..... ...becccccccccccceb..... ...aceeeeeeeeeeeecb..... ...aclllggllgglllcb..... ...bclllgllllglllcb..... ....clllggllgglllc...... ...cccccccccccccccc....."
-  [connected]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaciiiiii baabaaaddaaaaaddaciiiig. baabaaaaaaaaaaaaacigiggi bbbbaaaaaaaaaaaaaciiggii ...baaaaaadddaaaaciiiiii ...baaaaaaaaaaaaacab.... ...baaaaaaaaaaaaacbb.... ...baaaaaaaaaaabaaa..... ...bbbbbbbbbbbbbaaa..... ......aab....aab.c...... ......aab....aab.c...... ......bbb....bbb........ ........................ ........................"
-  [connecting]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..bbaaaaaaaaaaaaaabb.... ...bbccccceaaaeeeee..... ...bbaaccccbbeeceaa..... .....aaccc...aeeeaa..... ......aab.e..aab........ ......bbb....bbb........ ........................ ........................"
-  [create_tunnel]="......fffoooofff........ .....cfffoooofffff...... ...cffffffffffffffc..... ...cccccccccccccccc..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..bacccaaaaaaaacccab.... ..bbceecccccccceecbb.... ...bbaammmmmmmmaabb..... ...bbaamoommmmmaabb..... ....bbbmmmmmmmmbbb...... ....ceecccccccceec...... ....cccbb....bbccc...... ........................ ........................"
-  [diagnose]="......eeeeeeeeee........ ......ppppppppppeee..... ....eeeeeeeeeeeeeee..... ..eeeeeeeeeeeeeeeeeee... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... baabaaaddaaaaadcccc..... baabaaaaaaaaaccnnnncc... bbbbaaaaaaaaacnggnnnc... ...baaaaaadddcnnnnnnc... ...baaaaaaaaaccnnnncc... ...baaaaaaaaaaaccccb.... ...baaaaaaaaaaaaccbb.... ...bbbbbbbbbbbbaaab..... ......aab....aaaaa...... ......aab....aab........ ......bbb....bbb........ ........................ ........................"
-  [error]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaahhhhaaaaaab.... ..bbaaaahhhhhhaaaabb.... ...bbbbhhhgghhhbbbb..... ...bbaahhhgghhhaabb..... ....baahhhhhhhhaab...... ....bbbhhhgghhhbbb...... ......hhhhhhhhhh........ ........................ ........................"
-  [idle]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... baaaaaaddaaaaaddaaaaaa.. baaaaaaaaaaaaaaaaaaaaa.. bbbbaaaaaaaaaaaaaabbbb.. ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbaabbbbbaabbbb..... ......aab....aab........ ......aab....aab........ ......bbb....bbb........ ........................ ........................"
-  [live_stats]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baccccccacccccca..... ...bacaddacccaddaca..... ...bacaddacacaddaca..... ...aacaddacacaddaaa..... ..baaaccccaaaccccaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaccccccccccaaab.... ..bbacjjjjjjjijjcabb.... ...bbaajjjijjijaabb..... ...bbaajijijiiiaabb..... ....bbbjijiiijibbb...... .....cjiiijijjjjc....... .....cjjjjjjjjjjc....... .....ceeeeeeeeeec....... ........................"
-  [manage]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaccccaaaaaab.... ..baaaeeecccceeeaccb.... ..bbaaeggggggggeaaab.... ...bbaagfffffggecaa..... ...bbaaggggggggccbb..... ....bbbgfffggggo........ ......egggggggge........ ......egfffgggge........ ......eeeeeeeeee........ ........................"
-  [security]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaccccccccccaaab.... ..bbaacffffffffccabb.... ...bbaaffffffffaabb..... ...bbaafffffgffaabb..... ....bbbffggggffbbb...... ......cfffggfffc........ ......bccffffccb........ .........cccc........... ........................"
-  [speed_test]="........................ ........................ ....baaaaaaaaaaaaa...... ...beeeeeeeeeeeeeeee.... ...beeeeeeeeeeeeeea..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaaaaa.. baabaaaddaaaaaddaabaaa.. baabaaaaaaaaaaaaaabbbb.. bbbbaaaaaaaaaaaaaab..... ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbbbbbbbbbbbbbb..... ......aab....aab........ ......aab....bbb........ ......bbb............... ........................ ........................"
-  [stopped]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..bbaaaaceeaaaccaabb.... ...bbaacccbbbbccaac..... .....aaccee..aacaac..... ......aab....aab........ ......bbb....bbb........ ........................ ........................"
-  [update]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaeeeeeeeeeeaaab.... ..bbaekkkkggkkkkeabb.... ...bbaakkkggkkkaabb..... ...bbaakkkggkkkaabb..... ....bbbkkkcckkkbbb...... .....ekkkcccckkke....... .....eeeeeeeeeeee....... ........................ ........................"
-)
-
-# ui_icon NAME — the icon as 11 lines in ICON_OUT (empty when it is off: not a
-# terminal, BN_ICONS=0, NO_COLOR, or a terminal under 72x34). Truecolor where
-# the terminal says so, else the nearest of the 256 colours. Drawn once per
-# name and kept.
-declare -A ICON_CACHE=()
-ICON_OUT=()
-icon_on(){
-  [ -t 1 ] && [ "${BN_ICONS:-1}" != 0 ] && [ -z "${NO_COLOR:-}" ] || return 1
-  local c l; c=$(tput cols 2>/dev/null || echo 80); l=$(tput lines 2>/dev/null || echo 24)
-  [ "$c" -ge 72 ] && [ "$l" -ge 34 ]
-}
-icon_col(){ # icon_col RRGGBB 38|48 — the colour escape
-  local h="$1" r g b; r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
-  case "${COLORTERM:-}" in
-    truecolor|24bit) printf '\033[%s;2;%d;%d;%dm' "$2" "$r" "$g" "$b" ;;
-    *) printf '\033[%s;5;%dm' "$2" $(( 16 + 36*((r*5+127)/255) + 6*((g*5+127)/255) + (b*5+127)/255 )) ;;
-  esac
-}
-ui_icon(){
-  ICON_OUT=()
-  local name="$1" px="${ICON_PX[$1]:-}"
-  [ -n "$px" ] || return 0
-  if [ -z "${ICON_CACHE[$name]:-}" ]; then
-    local -a rows; read -ra rows <<<"$px"
-    local -A fg=() bg=(); local k
-    for k in "${!ICON_PAL[@]}"; do fg[$k]="$(icon_col "${ICON_PAL[$k]}" 38)"; bg[$k]="$(icon_col "${ICON_PAL[$k]}" 48)"; done
-    local y x t b line all=""
-    [ $(( ${#rows[@]} % 2 )) = 1 ] && rows+=("")   # an odd last row: nothing under it
-    for ((y=0; y<${#rows[@]}; y+=2)); do
-      line=""
-      for ((x=0; x<24; x++)); do
-        t="${rows[$y]:$x:1}"; b="${rows[$((y+1))]:$x:1}"; b="${b:-.}"
-        if [ "$t" = . ] && [ "$b" = . ]; then line+=$'\033[0m '
-        elif [ "$b" = . ]; then line+=$'\033[49m'"${fg[$t]}▀"
-        elif [ "$t" = . ]; then line+=$'\033[49m'"${fg[$b]}▄"
-        else line+="${fg[$t]}${bg[$b]}▀"; fi
-      done
-      all+="$line"$'\033[0m\n'
-    done
-    ICON_CACHE[$name]="$all"
-  fi
-  mapfile -t ICON_OUT <<<"${ICON_CACHE[$name]%$'\n'}"
-}
-
-# tunnel_icon NAME — the icon for the tunnel's state: connected (running with
-# a live link), connecting (running, no link yet), error (failed), stopped.
-tunnel_icon(){
-  local st; st="$(systemctl is-active "brokennode@$1" 2>/dev/null)"
-  case "$st" in
-    active) local lv="/run/brokennode/$1.live" ln
-      ln="$(sed -n 's/^links=//p' "$lv" 2>/dev/null)"
-      if [ -n "$ln" ] && [ "$ln" != 0 ] && [ $(( $(date +%s) - $(stat -c %Y "$lv" 2>/dev/null || echo 0) )) -le 5 ]; then echo connected; else echo connecting; fi ;;
-    activating|reloading) echo connecting ;;
-    failed) echo error ;;
-    *) echo stopped ;;
-  esac
-}
-
 banner(){
   clear 2>/dev/null || true
   local role="" f m srv=0 cli=0 cv="not installed"
@@ -1749,22 +1671,7 @@ banner(){
   [ "$cli" = 1 ] && role="${role:+$role + }foreign end"
   [ -x "$BIN" ] && cv="$(core_ver)"; cv="${cv#v}"
   echo
-  # banner ICON: the page's icon on the left, the name beside it.
-  if [ -n "${1:-}" ] && icon_on; then
-    ui_icon "$1"
-    local i txt
-    for i in "${!ICON_OUT[@]}"; do
-      case "$i" in
-        4) txt="${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}" ;;
-        5) txt="${C_D}v$VERSION · core $cv · $(arch_sfx)${C_N}" ;;
-        6) txt="${C_D}${role}${C_N}" ;;
-        *) txt="" ;;
-      esac
-      echo -e "  ${ICON_OUT[$i]}   $txt"
-    done
-  else
-    echo -e "  ${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}   ${C_D}v$VERSION · core $cv · $(arch_sfx)${role:+ · $role}${C_N}"
-  fi
+  echo -e "  ${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}   ${C_D}v$VERSION · core $cv · $(arch_sfx)${role:+ · $role}${C_N}"
   ui_rule
 }
 
@@ -2030,7 +1937,7 @@ hr_rate(){
 stats_page(){
   local n="$1"
   clear 2>/dev/null || true
-  banner live_stats; ui_crumb "Manage tunnels" "$n" "Live stats"
+  banner; ui_crumb "Manage tunnels" "$n" "Live stats"
   if ! "$BIN" stats -h 2>&1 | grep -q -- '-once'; then
     warn "This core is older than the manager — update it (main menu → Update) to see live stats."
     ui_pause; return
@@ -2048,7 +1955,7 @@ stats_page(){
 speed_test(){
   local n="$1" cfg="$CFG_DIR/$1.json" histf="$CFG_DIR/.speedtests"
   local tr role; tr="$(jget "$cfg" transport)"; role="$(jget "$cfg" mode)"
-  banner speed_test; ui_crumb "Manage tunnels" "$n" "Speed test"
+  banner; ui_crumb "Manage tunnels" "$n" "Speed test"
   echo -e "  ${C_D}${tr} — the path between the servers, then the tunnel; about 1½ minutes${C_N}"; echo
   local cv; cv="$(core_version "$BIN")"
   if [ -n "$cv" ] && version_lt "$cv" 2.3.9; then
@@ -2229,7 +2136,7 @@ doctor_dial(){
 # doctor: one-shot self-diagnosis of the things that actually break tunnels
 # (BBR, ports, UDP reachability, public IP, packet loss, MTU, services).
 doctor(){
-  banner diagnose
+  banner
   ui_crumb "Health check"
   echo
   DOC_OK=0; DOC_WARN=0; DOC_BAD=0
@@ -3311,7 +3218,7 @@ edit_config(){
 
 manage_tunnels(){
   while true; do
-    banner manage; ui_crumb "Manage tunnels"; list_tunnels
+    banner; ui_crumb "Manage tunnels"; list_tunnels
     if [ "${#TUNNELS[@]}" -eq 0 ]; then read -t 30 -rp "  ▶ press ENTER to continue... " _; return; fi
     echo -e "  ${C_Y}${C_BOLD}1-${#TUNNELS[@]}${C_N} open a tunnel    ${C_Y}${C_BOLD}D${C_N} delete all    ${C_Y}${C_BOLD}Enter${C_N} back"
     echo
@@ -3325,7 +3232,7 @@ manage_tunnels(){
     local ED; ED="$(command -v nano || command -v vi)"
     while true; do
       [ -f "$CFG_DIR/$n.json" ] || break
-      banner "$(tunnel_icon "$n")"; ui_crumb "Manage tunnels" "$n"; echo
+      banner; ui_crumb "Manage tunnels" "$n"; echo
       tunnel_card "$n"
       local pfn; pfn=$(ports_failed "$n")
       [ "$pfn" -gt 0 ] && echo -e "  ${C_R}⚠ ${pfn} port(s) of this tunnel are NOT served (another program may hold them). Run 18) Diagnose.${C_N}"
@@ -4316,7 +4223,7 @@ pick_tunnel(){
 
 share_menu(){
   while true; do
-    banner security; ui_crumb "Share codes"
+    banner; ui_crumb "Share codes"
     echo -e "  ${C_D}One line to paste into the other server's terminal.${C_N}"
     echo
     ui_item 1 "Code for the other end" "pasted there, it sets up that server's side of a tunnel"
@@ -4567,7 +4474,7 @@ auto_apply_bundled(){
 # second folder, and the old one kept offering (and installing) its old core.
 update_self(){
   need_root
-  banner update; ui_crumb "Update"
+  banner; ui_crumb "Update"
   local tmp; tmp="$(mktemp)"
   if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o "$tmp" "$INSTALL_URL"
   else wget -q --tries=3 -O "$tmp" "$INSTALL_URL"; fi || { err "Could not download the installer ($INSTALL_URL)."; rm -f "$tmp"; return; }
@@ -4965,7 +4872,7 @@ remove_node_sync(){
 logs_page(){
   local n="$1"
   while true; do
-    banner coding; ui_crumb "Manage tunnels" "$n" "Logs"; echo
+    banner; ui_crumb "Manage tunnels" "$n" "Logs"; echo
     ui_item 1 "Live" "as it happens (Ctrl+C = back)"
     ui_item 2 "Recent" "the last 300 lines"
     ui_item 3 "Problems" "warnings and errors only"
@@ -4993,7 +4900,7 @@ main_menu(){
   # pointed at a relative path and never ran. Cheap and idempotent.
   [ -f "$HEALTH_SVC" ] && ! grep -q "$HEALTH_SH" "$HEALTH_SVC" 2>/dev/null && install_health
   while true; do
-    banner idle
+    banner
     dashboard
     local nt=0 f; for f in "$CFG_DIR"/*.json; do [ -e "$f" ] && nt=$((nt+1)); done
     echo

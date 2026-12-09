@@ -3,6 +3,14 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.37
+
+### Removed
+- **The page icons** (2.8.36): the menu is back to plain text.
+
+### فارسی
+- **آیکون‌های صفحه‌ها** (2.8.36) حذف شدند؛ منو دوباره فقط متن است.
+
 ## 2.8.36
 
 ### Fixed
