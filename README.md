@@ -331,33 +331,27 @@ Use the same values on both servers; the Iran server's manager prints them.
 ## Speed test and live stats
 
 **Speed test** (Manage tunnels → a tunnel → 15) asks nothing and takes about a
-minute and a half. It measures **the path** between the two servers outside the
-tunnel (ping, loss and its raw speed, to a TCP port one server opens for the
-test only and closes after — 9443 if it is free),
-then **the tunnel** with its own transport and encryption — what your users get:
-ping and jitter, one user's speed (one connection) and all users' (eight
-connections), each way. It keeps the speed of every second, so it says how
-steady each one was and whether a swing comes from the path (the route between
-the servers) or from the tunnel, and how much of the path's speed the tunnel
-delivers. Every result is kept: the table at the end lists the last runs of all
+minute and a half. It pings **the path** between the two servers outside the
+tunnel (ping and loss), then measures **the tunnel** with its own transport and
+encryption — what your users get: ping and jitter, one user's speed (one
+connection) and all users' (eight connections), each way. It keeps the speed of
+every second, so it says how steady the tunnel was. Every result is kept: the table at the end lists the last runs of all
 tunnels, which is how you compare transports on your own path. Stream
 transports run it on the Iran server; `gre`, `ipip`, `l2tp`, `udp`, `icmp` and
-`tcptun` on either. The path speed needs 2.8.32 on both servers.
+`tcptun` on either.
 
-**Live stats** (→ 8) shows live charts (the tunnel's download and upload, the
-last 24 hours, CPU) above the exact numbers (traffic, connections, the tunnel's
-process, the server's CPU, RAM, network card and sockets). `c` switches to
-charts only (with RAM, load, network and disk too) or numbers only; any other
-key goes back. Traffic totals are kept across restarts and
-updates, on both servers and for every transport.
+**Live stats** (→ 8): the tunnel's speed with the last two minutes as a small
+chart, users and connections, ping, traffic (this run and all time), the
+server's CPU, RAM and load, the tunnel's own CPU and memory, and the network
+card. One light process draws it (about 1% of a core); any key goes back.
+Traffic totals are kept across restarts and updates, for every transport.
 
-**Logs** (→ 4 on a tunnel's page): what both ends say now, this server's log
-live, both servers' logs in time order (live, history, problems only) and a
-diagnosis from both ends. Nothing to set up: the tunnel's token links its two
-servers, and the link goes **through the tunnel itself** — no port of its own
-on either server, nothing to open in a firewall. With several tunnels between
-the same two servers each one carries it, so the other server stays in view
-while any of them works. Both servers need 2.8.32.
+**Icons**: each page shows its pixel-art icon beside the title. They are off
+when the output is not a terminal or the terminal is under 72x34; `BN_ICONS=0`
+or `NO_COLOR=1` turns them off.
+
+**Logs** (→ 4 on a tunnel's page): this tunnel's log on this server — live,
+the recent lines, or problems only.
 
 **Tunnel connected and speed test fine, but users get nothing?** The speed
 test does not pass through your forwarded ports, so it cannot see this. Run
@@ -410,53 +404,6 @@ queue that is sent in one piece whenever its turn comes, and a packet that is
 already half a second late is dropped instead of delivered: measured with the
 same load, loss under 1% and ping 250 ms on tcp, 140 ms on mtcp, 97 ms on
 udp (80 ms path).
-
-## API (for a Telegram bot or a website)
-
-The Iran server **sends** to your bot's or site's URL — nothing listens, no
-port is opened, and nothing can be asked or changed through it. To it go:
-
-- **every event as it happens** (`kind: "event"`) — a tunnel connected or
-  disconnected, health failing or back, recovery, traffic started or stopped,
-  the other server reachable or not, a setting changed… from both servers;
-- **the whole state every 10 seconds** (`kind: "status"`) — this server (CPU,
-  load, memory, uptime), every tunnel (state, connected, healthy, users,
-  connections, ping, loss, speed, traffic this run and over every run, the
-  last 60 minutes a minute at a time, the other end's state) and a summary.
-
-It runs on the Iran server only: on a server that is the foreign end of any
-tunnel it sends nothing. Off until you set the URL.
-
-Menu **8) API**, or the command line:
-
-```
-brokennode sync api url https://bot.example.com/hook   # on
-brokennode sync api status
-brokennode sync api test          # a signed test event
-brokennode sync api secret        # the signing secret
-brokennode sync api off
-```
-
-Each request is a POST with a JSON body. `X-BrokenNode-Kind` is `event` or
-`status`; `X-BrokenNode-Signature: sha256=HEX` is HMAC-SHA256 of
-`TIMESTAMP.BODY` with the secret, the timestamp in `X-BrokenNode-Timestamp`.
-Check it, reject an old timestamp, and answer 2xx:
-
-```python
-import hmac, hashlib, time
-def valid(secret, ts, body, sig):
-    mac = hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest("sha256=" + mac, sig) and abs(time.time() - int(ts)) < 300
-```
-
-An event: `{"version":2,"kind":"event","server":"iran","time":…,"event":{"type",
-"severity","tunnel_name","transport","message","origin_name",…}}`. Alert on
-`severity` `warning` and `error`; `info` (traffic summaries, "passes again")
-is for a log, not a notification.
-
-Events are sent from a queue, one at a time and in order, three tries (now,
-5 s, 30 s); a status is sent once (the next follows). A slow or dead URL
-never slows the tunnels. No token, password or IP address is in what is sent.
 
 ## Security
 
@@ -883,9 +830,13 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 سرعت‌های بالارونده، درصد گم‌شدن بسته در هر کدام، و بیشترین سرعت با حداکثر ۲٪ گم‌شدن، در هر
 دو جهت (هر دو سرور 2.8.18 یا جدیدتر).
 
-**آمار زنده** (← ۸) سرعت همین لحظه، بیشینه، تاریخچهٔ ۴۰ ثانیه، لینک‌های وصل و
-کاربرهای متصل را روی هر دو سرور و برای همهٔ ترنسپورت‌ها نشان می‌دهد. هر ثانیه
-درجا به‌روز می‌شود (بدون پرش صفحه)؛ با زدن هر کلیدی برمی‌گردی.
+**آمار زنده** (← ۸) سرعت تانل با نمودار کوچک دو دقیقهٔ اخیر، کاربرها و اتصال‌ها، پینگ،
+ترافیک (این اجرا و کل)، CPU و RAM و بار سرور، CPU و حافظهٔ خود تانل و کارت شبکه را نشان
+می‌دهد. یک پروسس سبک آن را می‌کشد (حدود ۱٪ یک هسته)؛ با زدن هر کلیدی برمی‌گردی.
+
+**آیکون‌ها**: هر صفحه آیکون پیکسلی خودش را کنار عنوان دارد. وقتی خروجی ترمینال نیست یا
+ترمینال کوچک‌تر از 72x34 است نمایش داده نمی‌شوند؛ با `BN_ICONS=0` یا `NO_COLOR=1` خاموش
+می‌شوند.
 
 **تانل وصل است و تست سرعت خوب است، ولی کانفیگ کار نمی‌کند؟** تست سرعت از پورت‌های
 فوروارد عبور نمی‌کند، پس این مشکل را نمی‌بیند. روی سرور ایران **Diagnose** را بزن
@@ -939,43 +890,6 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 
 سوکت‌های UDP فورواردشده با DSCP EF و اولویت تعاملی علامت می‌خورند، پس یک دانلود
 از همان رله نمی‌تواند جلوی بازی در صف بایستد.
-
-## API (برای ربات تلگرام یا وب‌سایت)
-
-سرور ایران خودش به آدرس ربات یا سایت شما **می‌فرستد** — هیچ چیزی گوش نمی‌دهد،
-هیچ پورتی باز نمی‌شود و از طریق آن نه می‌شود چیزی پرسید و نه چیزی را تغییر داد.
-فرستاده می‌شود:
-
-- **هر رویداد همان لحظه** (`kind: "event"`) — اتصال یا قطع تانل، خرابی یا برگشت
-  سلامت، بازیابی، شروع یا توقف ترافیک، در دسترس بودن یا نبودن سرور دیگر، تغییر
-  تنظیمات… از هر دو سرور؛
-- **کل وضعیت هر ۱۰ ثانیه** (`kind: "status"`) — این سرور (CPU، بار، حافظه، uptime)،
-  هر تانل (وضعیت، اتصال، سلامت، کاربران، اتصال‌ها، پینگ، گم‌شدن بسته، سرعت، ترافیک
-  این اجرا و ترافیک کل، ۶۰ دقیقهٔ اخیر دقیقه‌به‌دقیقه، وضعیت سر دیگر) و یک خلاصه.
-
-فقط روی سرور ایران کار می‌کند: روی سروری که سرِ خارجِ هر تانلی باشد چیزی نمی‌فرستد.
-تا آدرس را تنظیم نکنید خاموش است.
-
-منوی **8) API** یا خط فرمان:
-
-```
-brokennode sync api url https://bot.example.com/hook   # روشن
-brokennode sync api status
-brokennode sync api test          # یک رویداد آزمایشی امضاشده
-brokennode sync api secret        # کلید امضا
-brokennode sync api off
-```
-
-هر درخواست یک POST با بدنهٔ JSON است. هدر `X-BrokenNode-Kind` برابر `event` یا
-`status` است؛ `X-BrokenNode-Signature: sha256=HEX` یعنی HMAC-SHA256 از
-`TIMESTAMP.BODY` با کلید امضا، و timestamp در `X-BrokenNode-Timestamp` است. آن را
-بررسی کنید، timestamp قدیمی را رد کنید و با 2xx جواب دهید (نمونهٔ پایتون در بخش
-انگلیسی). فقط برای `severity` برابر `warning` و `error` هشدار بدهید؛ `info`
-(خلاصهٔ ترافیک، «passes again») برای لاگ است، نه اعلان.
-
-رویدادها از یک صف، یکی‌یکی و به ترتیب، با سه تلاش (فوراً، ۵ ثانیه، ۳۰ ثانیه)
-فرستاده می‌شوند؛ وضعیت یک بار (بعدی پشتش می‌آید). URL کند یا خاموش هیچ‌وقت
-تانل‌ها را کند نمی‌کند. هیچ توکن، رمز یا آدرس IPی در آنچه فرستاده می‌شود نیست.
 
 ## امنیت
 

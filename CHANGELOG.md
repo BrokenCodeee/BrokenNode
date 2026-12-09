@@ -3,6 +3,76 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.36
+
+### Fixed
+- **Live stats (tunnel → 8) filled the server's CPU.** The page started a
+  process for every number and every open file of the tunnel, every second:
+  with 3000 open sockets that was 736 processes a second and 89% of a core,
+  just to watch. The page now lives in the core (`brokennode stats`): one
+  process that reads the numbers directly, about 0.6% of a core and no new
+  processes. Ctrl+C leaves the page, not the manager.
+- **A download could end early after the user closed its upload half**
+  (the multiplexed stream transports: `tcp`, `mtcp`, `mptcp`, `ws`, `kcp`
+  and the rest except `tcpnomux`). When the
+  user's side finished sending and the reply was still arriving, a race in
+  the stream library could end the reply short with a clean close (seen in
+  testing: 3.7 of 4 MiB). The rest of the reply is now always delivered
+  first.
+
+### Removed
+- **The link between the two servers (node sync) and its API.** Each server
+  runs its tunnels on its own, as before 2.8.24. The update stops and deletes
+  the `brokennode-sync` service and its stored state on its own; tunnels are
+  not touched. With it go the other end's lines on the tunnel page, the
+  both-servers logs, the raw-path speed measurement and the API (main menu 7
+  and 8 stay unused). **Logs** (→ 4) shows this server's log: live, recent,
+  or problems only.
+
+### Changed
+- **Simpler pages.** Live stats is one screen: speed with a two-minute chart,
+  users and connections, ping, traffic, the server's CPU, RAM and load, the
+  tunnel's CPU and memory, the network card. The tunnel card drops repeated
+  lines (the release only shows when the two ends differ), and the tunnel
+  menu is shorter.
+- **Icons.** Every page shows its pixel-art icon beside the title (the
+  tunnel page shows the tunnel's state: connected, connecting, stopped or
+  error). Off when the terminal is under 72x34 or not a terminal;
+  `BN_ICONS=0` turns them off.
+- Includes 2.8.35 (UDP sessions take bursts).
+
+### فارسی
+- **آمار زنده (تانل ← ۸) CPU سرور را پر می‌کرد.** صفحه هر ثانیه برای هر عدد و هر فایل
+  باز تانل یک پروسس اجرا می‌کرد: با ۳۰۰۰ سوکت باز، ۷۳۶ پروسس در ثانیه و ۸۹٪ یک هسته،
+  فقط برای تماشا. حالا صفحه داخل هسته است (`brokennode stats`): یک پروسس که اعداد را
+  مستقیم می‌خواند، حدود ۰٫۶٪ یک هسته و بدون پروسس جدید. Ctrl+C فقط از صفحه خارج می‌شود.
+- **دانلود ممکن بود بعد از اینکه کاربر ارسالش را بست زودتر تمام شود** (ترنسپورت‌های
+  stream با multiplex، مثل `tcp`، `mtcp`، `mptcp`، `ws`، `kcp`؛ به‌جز `tcpnomux`). یک race در کتابخانهٔ stream پاسخ را کوتاه
+  و بدون خطا می‌بست (در تست: ۳٫۷ از ۴ مگابایت). حالا همیشه باقی پاسخ اول تحویل می‌شود.
+- **اتصال بین دو سرور (node) و API آن حذف شد.** هر سرور مثل قبل از 2.8.24 تانل‌هایش را
+  خودش اجرا می‌کند. بروزرسانی سرویس `brokennode-sync` و داده‌هایش را خودکار پاک می‌کند؛
+  به تانل‌ها دست نمی‌زند. **لاگ‌ها** (← ۴) لاگ همین سرور است: زنده، اخیر، یا فقط خطاها.
+- **صفحه‌های خلوت‌تر.** آمار زنده یک صفحهٔ ساده است؛ کارت تانل خطوط تکراری ندارد (نسخه
+  فقط وقتی دو طرف فرق دارند نشان داده می‌شود)؛ منوی تانل کوتاه‌تر شد.
+- **آیکون‌ها.** هر صفحه آیکون پیکسلی خودش را کنار عنوان دارد (صفحهٔ تانل وضعیت تانل را
+  نشان می‌دهد: وصل، در حال اتصال، متوقف، خطا). در ترمینال کوچک‌تر از 72x34 نمایش داده
+  نمی‌شوند؛ با `BN_ICONS=0` خاموش می‌شوند.
+- شامل 2.8.35 (UDP در لحظه‌های شلوغ).
+
+## 2.8.35
+
+### Fixed
+- **Bursts of UDP replies (games, calls) could be dropped on the Iran
+  server.** Each user's UDP session had a 1 MB receive buffer; a burst of
+  replies while the server was busy overflowed it (measured: 158 of 4000
+  datagrams lost). It is now 4 MB, a limit rather than memory in use: it is
+  taken only while datagrams wait.
+
+### فارسی
+- **انفجار پاسخ‌های UDP (بازی، تماس) ممکن بود روی سرور ایران دور ریخته شود.**
+  بافر هر نشست UDP یک مگابایت بود و در لحظه‌های شلوغ پر می‌شد (اندازه‌گیری: ۱۵۸ از
+  ۴۰۰۰ بسته). حالا ۴ مگابایت است؛ این سقف است، نه حافظهٔ مصرفی.
+
 ## 2.8.34
 
 ### Changed

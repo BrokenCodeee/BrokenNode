@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.34"
+VERSION="2.8.36"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -1302,7 +1302,7 @@ EOF
 create_tunnel(){
   need_root; ensure_core || return; mkdir -p "$CFG_DIR"; harden_cfg_dir; write_template
   local role="$1" name tr enc ka kmode kdata kparity
-  echo; info "Create ${role^^} tunnel"
+  banner create_tunnel; ui_crumb "Create tunnel" "${role^} (this server is the $([ "$role" = server ] && echo Iran relay || echo foreign end))"; echo
   name=$(ask "Instance name" "main"); name="$(echo "$name" | tr -cd 'A-Za-z0-9_-')"; [ -z "$name" ] && name=main
   if [ -f "$CFG_DIR/$name.json" ]; then local o; o=$(ask "'$name' exists. Overwrite? y/N" "N"); case "$o" in y|Y) :;; *) warn "Cancelled."; return;; esac; fi
   tr=$(pick_transport)
@@ -1437,7 +1437,7 @@ EOF
 # service behind it, the firewall and NAT rules, with the fix for each problem.
 diagnose(){
   local n="$1"
-  echo
+  banner diagnose; ui_crumb "Manage tunnels" "$n" "Diagnose"; echo
   "$BIN" doctor -c "$CFG_DIR/$n.json" 2>&1 | sed \
     -e "s/\[FAIL\]/$(printf '%b' "$C_R")[FAIL]$(printf '%b' "$C_N")/" \
     -e "s/\[WARN\]/$(printf '%b' "$C_Y")[WARN]$(printf '%b' "$C_N")/" \
@@ -1659,6 +1659,84 @@ users_of(){
 }
 
 # header — the line every page starts with.
+# Pixel-art icons (BrokenNode V6 Grip pack): 24 x 21 pixels each, one
+# letter per pixel ("." = none) from the palette below; drawn two pixels a
+# character with half blocks by ui_icon.
+declare -A ICON_PAL=([a]=D6B47C [b]=AC8450 [c]=393631 [d]=302820 [e]=5D5950 [f]=7B8064 [g]=EDE6D5 [h]=BD6656 [i]=9DB47C [j]=272925 [k]=B99865 [l]=47433D [m]=625C4E [n]=D9DFCB [o]=E3C16E [p]=918675 [q]=747065)
+declare -A ICON_PX=(
+  [coding]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbaaaeeeeaaabbb..... ...babbbbqccqbbbbeb..... ...becccccccccccceb..... ...aceeeeeeeeeeeecb..... ...aclllggllgglllcb..... ...bclllgllllglllcb..... ....clllggllgglllc...... ...cccccccccccccccc....."
+  [connected]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaciiiiii baabaaaddaaaaaddaciiiig. baabaaaaaaaaaaaaacigiggi bbbbaaaaaaaaaaaaaciiggii ...baaaaaadddaaaaciiiiii ...baaaaaaaaaaaaacab.... ...baaaaaaaaaaaaacbb.... ...baaaaaaaaaaabaaa..... ...bbbbbbbbbbbbbaaa..... ......aab....aab.c...... ......aab....aab.c...... ......bbb....bbb........ ........................ ........................"
+  [connecting]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..bbaaaaaaaaaaaaaabb.... ...bbccccceaaaeeeee..... ...bbaaccccbbeeceaa..... .....aaccc...aeeeaa..... ......aab.e..aab........ ......bbb....bbb........ ........................ ........................"
+  [create_tunnel]="......fffoooofff........ .....cfffoooofffff...... ...cffffffffffffffc..... ...cccccccccccccccc..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..bacccaaaaaaaacccab.... ..bbceecccccccceecbb.... ...bbaammmmmmmmaabb..... ...bbaamoommmmmaabb..... ....bbbmmmmmmmmbbb...... ....ceecccccccceec...... ....cccbb....bbccc...... ........................ ........................"
+  [diagnose]="......eeeeeeeeee........ ......ppppppppppeee..... ....eeeeeeeeeeeeeee..... ..eeeeeeeeeeeeeeeeeee... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... baabaaaddaaaaadcccc..... baabaaaaaaaaaccnnnncc... bbbbaaaaaaaaacnggnnnc... ...baaaaaadddcnnnnnnc... ...baaaaaaaaaccnnnncc... ...baaaaaaaaaaaccccb.... ...baaaaaaaaaaaaccbb.... ...bbbbbbbbbbbbaaab..... ......aab....aaaaa...... ......aab....aab........ ......bbb....bbb........ ........................ ........................"
+  [error]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaahhhhaaaaaab.... ..bbaaaahhhhhhaaaabb.... ...bbbbhhhgghhhbbbb..... ...bbaahhhgghhhaabb..... ....baahhhhhhhhaab...... ....bbbhhhgghhhbbb...... ......hhhhhhhhhh........ ........................ ........................"
+  [idle]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... baaaaaaddaaaaaddaaaaaa.. baaaaaaaaaaaaaaaaaaaaa.. bbbbaaaaaaaaaaaaaabbbb.. ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbaabbbbbaabbbb..... ......aab....aab........ ......aab....aab........ ......bbb....bbb........ ........................ ........................"
+  [live_stats]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baccccccacccccca..... ...bacaddacccaddaca..... ...bacaddacacaddaca..... ...aacaddacacaddaaa..... ..baaaccccaaaccccaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaccccccccccaaab.... ..bbacjjjjjjjijjcabb.... ...bbaajjjijjijaabb..... ...bbaajijijiiiaabb..... ....bbbjijiiijibbb...... .....cjiiijijjjjc....... .....cjjjjjjjjjjc....... .....ceeeeeeeeeec....... ........................"
+  [manage]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaccccaaaaaab.... ..baaaeeecccceeeaccb.... ..bbaaeggggggggeaaab.... ...bbaagfffffggecaa..... ...bbaaggggggggccbb..... ....bbbgfffggggo........ ......egggggggge........ ......egfffgggge........ ......eeeeeeeeee........ ........................"
+  [security]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaccccccccccaaab.... ..bbaacffffffffccabb.... ...bbaaffffffffaabb..... ...bbaafffffgffaabb..... ....bbbffggggffbbb...... ......cfffggfffc........ ......bccffffccb........ .........cccc........... ........................"
+  [speed_test]="........................ ........................ ....baaaaaaaaaaaaa...... ...beeeeeeeeeeeeeeee.... ...beeeeeeeeeeeeeea..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaaaaa.. baabaaaddaaaaaddaabaaa.. baabaaaaaaaaaaaaaabbbb.. bbbbaaaaaaaaaaaaaab..... ...baaaaaadddaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...baaaaaaaaaaaaaab..... ...bbbbbbbbbbbbbbbb..... ......aab....aab........ ......aab....bbb........ ......bbb............... ........................ ........................"
+  [stopped]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..bbaaaaceeaaaccaabb.... ...bbaacccbbbbccaac..... .....aaccee..aacaac..... ......aab....aab........ ......bbb....bbb........ ........................ ........................"
+  [update]="........................ ........................ ....baaaaaaaaaaaaa...... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaaaaaaaaaaaaa..... ...baaaddaaaaaddaaa..... ...baaaddaaaaaddaaa..... ...aaaaddaaaaaddaaa..... ..baaaaaaaaaaaaaaaab.... ..baaaaaaaaaaaaaaaab.... ..baaaaaaadddaaaaaab.... ..baaaeeeeeeeeeeaaab.... ..bbaekkkkggkkkkeabb.... ...bbaakkkggkkkaabb..... ...bbaakkkggkkkaabb..... ....bbbkkkcckkkbbb...... .....ekkkcccckkke....... .....eeeeeeeeeeee....... ........................ ........................"
+)
+
+# ui_icon NAME — the icon as 11 lines in ICON_OUT (empty when it is off: not a
+# terminal, BN_ICONS=0, NO_COLOR, or a terminal under 72x34). Truecolor where
+# the terminal says so, else the nearest of the 256 colours. Drawn once per
+# name and kept.
+declare -A ICON_CACHE=()
+ICON_OUT=()
+icon_on(){
+  [ -t 1 ] && [ "${BN_ICONS:-1}" != 0 ] && [ -z "${NO_COLOR:-}" ] || return 1
+  local c l; c=$(tput cols 2>/dev/null || echo 80); l=$(tput lines 2>/dev/null || echo 24)
+  [ "$c" -ge 72 ] && [ "$l" -ge 34 ]
+}
+icon_col(){ # icon_col RRGGBB 38|48 — the colour escape
+  local h="$1" r g b; r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
+  case "${COLORTERM:-}" in
+    truecolor|24bit) printf '\033[%s;2;%d;%d;%dm' "$2" "$r" "$g" "$b" ;;
+    *) printf '\033[%s;5;%dm' "$2" $(( 16 + 36*((r*5+127)/255) + 6*((g*5+127)/255) + (b*5+127)/255 )) ;;
+  esac
+}
+ui_icon(){
+  ICON_OUT=()
+  local name="$1" px="${ICON_PX[$1]:-}"
+  [ -n "$px" ] || return 0
+  if [ -z "${ICON_CACHE[$name]:-}" ]; then
+    local -a rows; read -ra rows <<<"$px"
+    local -A fg=() bg=(); local k
+    for k in "${!ICON_PAL[@]}"; do fg[$k]="$(icon_col "${ICON_PAL[$k]}" 38)"; bg[$k]="$(icon_col "${ICON_PAL[$k]}" 48)"; done
+    local y x t b line all=""
+    [ $(( ${#rows[@]} % 2 )) = 1 ] && rows+=("")   # an odd last row: nothing under it
+    for ((y=0; y<${#rows[@]}; y+=2)); do
+      line=""
+      for ((x=0; x<24; x++)); do
+        t="${rows[$y]:$x:1}"; b="${rows[$((y+1))]:$x:1}"; b="${b:-.}"
+        if [ "$t" = . ] && [ "$b" = . ]; then line+=$'\033[0m '
+        elif [ "$b" = . ]; then line+=$'\033[49m'"${fg[$t]}▀"
+        elif [ "$t" = . ]; then line+=$'\033[49m'"${fg[$b]}▄"
+        else line+="${fg[$t]}${bg[$b]}▀"; fi
+      done
+      all+="$line"$'\033[0m\n'
+    done
+    ICON_CACHE[$name]="$all"
+  fi
+  mapfile -t ICON_OUT <<<"${ICON_CACHE[$name]%$'\n'}"
+}
+
+# tunnel_icon NAME — the icon for the tunnel's state: connected (running with
+# a live link), connecting (running, no link yet), error (failed), stopped.
+tunnel_icon(){
+  local st; st="$(systemctl is-active "brokennode@$1" 2>/dev/null)"
+  case "$st" in
+    active) local lv="/run/brokennode/$1.live" ln
+      ln="$(sed -n 's/^links=//p' "$lv" 2>/dev/null)"
+      if [ -n "$ln" ] && [ "$ln" != 0 ] && [ $(( $(date +%s) - $(stat -c %Y "$lv" 2>/dev/null || echo 0) )) -le 5 ]; then echo connected; else echo connecting; fi ;;
+    activating|reloading) echo connecting ;;
+    failed) echo error ;;
+    *) echo stopped ;;
+  esac
+}
+
 banner(){
   clear 2>/dev/null || true
   local role="" f m srv=0 cli=0 cv="not installed"
@@ -1671,7 +1749,22 @@ banner(){
   [ "$cli" = 1 ] && role="${role:+$role + }foreign end"
   [ -x "$BIN" ] && cv="$(core_ver)"; cv="${cv#v}"
   echo
-  echo -e "  ${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}   ${C_D}v$VERSION · core $cv · $(arch_sfx)${role:+ · $role}${C_N}"
+  # banner ICON: the page's icon on the left, the name beside it.
+  if [ -n "${1:-}" ] && icon_on; then
+    ui_icon "$1"
+    local i txt
+    for i in "${!ICON_OUT[@]}"; do
+      case "$i" in
+        4) txt="${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}" ;;
+        5) txt="${C_D}v$VERSION · core $cv · $(arch_sfx)${C_N}" ;;
+        6) txt="${C_D}${role}${C_N}" ;;
+        *) txt="" ;;
+      esac
+      echo -e "  ${ICON_OUT[$i]}   $txt"
+    done
+  else
+    echo -e "  ${C_M}▌${C_N} ${C_M}${C_BOLD}B R O K E N   N O D E${C_N}   ${C_D}v$VERSION · core $cv · $(arch_sfx)${role:+ · $role}${C_N}"
+  fi
   ui_rule
 }
 
@@ -1808,7 +1901,7 @@ port_lines(){
 
 # tunnel_card NAME — everything about one tunnel at a glance.
 tunnel_card(){
-  local n="$1" f="$CFG_DIR/$1.json" now; now=$(date +%s)
+  local n="$1" f="$CFG_DIR/$1.json"
   local mode tr enc dir how peer ports np socks car
   IFS=$'\t' read -r mode tr enc dir how peer ports np socks car < <(cfg_info "$f")
   [ "$socks" = - ] && socks=""; [ "$car" = - ] && car=""
@@ -1820,9 +1913,8 @@ tunnel_card(){
   local pv="" vtxt=""
   if [ "${#LV[@]}" -gt 0 ]; then
     pv="${LV[peer_version]:-}"
-    if [ "${LV[links]:--1}" = -1 ]; then vtxt="${C_D}kernel tunnel: the ends do not exchange releases${C_N}"
-    elif [ -z "$pv" ]; then vtxt="${C_D}release of the other end: not known yet${C_N}"
-    elif [ "$pv" = "${LV[version]:-}" ]; then vtxt="${C_G}✔ same release ${pv}${C_N}"
+    # Only a mismatch is shown: the same release (or not known) needs nothing.
+    if [ "${LV[links]:--1}" = -1 ] || [ -z "$pv" ] || [ "$pv" = "${LV[version]:-}" ]; then vtxt=""
     elif [ "$pv" = older ]; then vtxt="${C_Y}▲ other end older than 2.8.6${C_N}"
     else vtxt="${C_Y}▲ other end runs ${pv}, this one ${LV[version]:-?}${C_N}"; fi
   fi
@@ -1851,9 +1943,6 @@ tunnel_card(){
   [ "$mode" = server ] && ul="users ${C_W}$(num "$u")${C_N}   "
   echo -e "  $bar $(ui_pad now 10)${ul}connections ${C_W}$(num "$c")${C_N} ${C_D}(tcp $(num "$t") · udp $(num "$d"))${C_N}"
   local ctn; ctn="$(ct_note)"; [ -n "$ctn" ] && echo -e "  $bar $(ui_pad '' 10)$ctn"
-  if [ "${LV[ct]:-}" != ok ]; then
-    echo -e "  $bar $(ui_pad '' 10)${C_D}peak $(num "$(lvn peak)") · $(num "$(lvn conns)") opened since start${C_N}"
-  fi
   local pf; pf=$(lvn ports_failed)
   local ps="${C_W}$ports${C_N}"
   [ "$mode" = client ] && [ "$np" = 0 ] && ps="${C_D}set on the relay${C_N}"
@@ -1866,15 +1955,7 @@ tunnel_card(){
   echo -e "  $bar $(ui_pad traffic 10)↑ ${C_W}$(hbs "$(lvn up)")${C_N}  ↓ ${C_W}$(hbs "$(lvn down)")${C_N} ${C_D}this run${C_N}"
   if [ -n "${LV[life_up]:-}" ]; then
     local since=""; [ -n "${LV[life_since]:-}" ] && since=" since $(date -d "@${LV[life_since]}" '+%Y-%m-%d' 2>/dev/null)"
-    echo -e "  $bar $(ui_pad '' 10)↑ ${C_W}$(hbs "$(lvn life_up)")${C_N}  ↓ ${C_W}$(hbs "$(lvn life_down)")${C_N} ${C_D}all time${since} · ${LV[runs]:-1} run(s), kept across restarts and updates${C_N}"
-  fi
-  echo -e "  $bar $(ui_pad running 10)$(hdur $(( now - $(lvn started) )))   ${C_D}core ${LV[version]:-?} · pid ${LV[pid]:-?}${C_N}"
-  local ol; ol="$(both_line "$n")"
-  if [ -n "$ol" ]; then
-    local first=1 l
-    while IFS= read -r l; do
-      if [ "$first" = 1 ]; then echo -e "  $bar $(ui_pad 'other end' 10)$l"; first=0; else echo -e "  $bar $(ui_pad '' 10)$l"; fi
-    done <<<"$ol"
+    echo -e "  $bar $(ui_pad '' 10)↑ ${C_W}$(hbs "$(lvn life_up)")${C_N}  ↓ ${C_W}$(hbs "$(lvn life_down)")${C_N} ${C_D}all time${since}${C_N}"
   fi
   echo -e "  ${C_D}└$(printf '%*s' 70 '' | sed 's/ /─/g')${C_N}"
   local pls; pls="$(port_lines)"
@@ -1894,19 +1975,20 @@ tunnel_menu(){
   [ "$socks" = - ] && socks=""; [ "$car" = - ] && car=""
   echo
   ui_two "$(ui_section RUN)" "$(ui_section 'WATCH & TEST')"
-  ui_two "  $(ui_item2 1 Start)"   "$(ui_item2 4 'Logs' 'both servers · diagnose')"
-  ui_two "  $(ui_item2 2 Stop)"    "$(ui_item2 8 'Live stats' 'charts: traffic, CPU, RAM, net')"
+  ui_two "  $(ui_item2 1 Start)"   "$(ui_item2 4 'Logs')"
+  ui_two "  $(ui_item2 2 Stop)"    "$(ui_item2 8 'Live stats')"
   ui_two "  $(ui_item2 3 Restart)" "$(ui_item2 15 'Speed test')"
   ui_two "  $(ui_item2 7 "${C_R}Delete${C_N}")" "$(ui_item2 18 Diagnose 'users get nothing?')"
   echo
-  ui_two "$(ui_section CHANGE)" "$(ui_section 'CONFIG & SHARE')"
-  ui_two "  $(ui_item2 9 Transport "$tr")"     "$(ui_item2 5 'Show config')"
-  ui_two "  $(ui_item2 10 'Peer IP')"          "$(ui_item2 6 'Edit config' '(nano)')"
-  ui_two "  $(ui_item2 11 Tune 'MTU · FEC · window')" "$(ui_item2 19 'Share code' 'for the other end')"
-  echo "  $(ui_item2 13 Direction "$(direction_label "$f")")"
-  echo "  $(ui_item2 14 Encryption "$enc")"
-  echo "  $(ui_item2 16 Preset 'Optimized · High-Speed · Stable · Low-Latency · Eco')"
-  echo "  $(ui_item2 17 Port-forwards "$np port(s)")"
+  ui_section CHANGE
+  ui_two "  $(ui_item2 9 Transport "$tr")"   "$(ui_item2 13 Direction "$(direction_label "$f")")"
+  ui_two "  $(ui_item2 10 'Peer IP')"        "$(ui_item2 14 Encryption "$enc")"
+  ui_two "  $(ui_item2 11 Tune)"             "$(ui_item2 16 Preset)"
+  echo "  $(ui_item2 17 Port-forwards "$np")"
+  echo
+  ui_section 'CONFIG & SHARE'
+  ui_two "  $(ui_item2 5 'Show config')"     "$(ui_item2 6 'Edit config')"
+  echo "  $(ui_item2 19 'Share code' 'for the other end')"
   echo
   echo -e "  ${C_Y}${C_BOLD}0${C_N} back"
 }
@@ -1942,436 +2024,20 @@ hr_rate(){
     if(u=="bit/s")printf "%d %s",x,u; else printf "%.1f %s",x,u }'
 }
 
-# ---------------------------------------------------------------------------
-#  Live stats — everything one tunnel uses, live and exact: the tunnel's own
-#  traffic and connections (the core's counters), its process (CPU, memory,
-#  threads, files, sockets), its device, and the server (CPU, RAM, network
-#  card, sockets, conntrack). Rates are the bytes counted between two reads
-#  divided by the time between them, measured to the millisecond (the core
-#  stamps its counters, ts_ms) or the nanosecond (/proc, /sys): no estimate.
-#  Totals are exact byte counts, with the same in GiB/MiB beside them.
-# ---------------------------------------------------------------------------
-declare -A LSP=() LSC=()   # previous and current sample
-
-# ls_bytes N — "1,234,567,890 B (1.150 GiB)": the exact count, then readable.
-ls_bytes(){ local b="${1:-0}"; printf '%s B (%s)' "$(num "$b")" "$(awk -v b="$b" 'BEGIN{u="B";x=b+0;
-  if(x>=1024){x/=1024;u="KiB"} if(x>=1024){x/=1024;u="MiB"} if(x>=1024){x/=1024;u="GiB"} if(x>=1024){x/=1024;u="TiB"}
-  if(u=="B")printf "%d B",x; else printf "%.3f %s",x,u}')"; }
-# ls_rate DELTA_BYTES DELTA_NS — "12,345,678 B/s · 98.765 Mbit/s"
-ls_rate(){ awk -v d="${1:-0}" -v ns="${2:-0}" 'BEGIN{ if(ns<=0){print "—"; exit}
-  r=d*1e9/ns; s=sprintf("%.0f",r); n=length(s); o="";
-  for(i=1;i<=n;i++){o=o substr(s,i,1); if((n-i)%3==0 && i<n) o=o ","}
-  printf "%s B/s · %.3f Mbit/s", o, r*8/1e6 }'; }
-# ls_per DELTA DELTA_NS — a count per second ("1,234.5")
-ls_per(){ awk -v d="${1:-0}" -v ns="${2:-0}" 'BEGIN{ if(ns<=0){print "—"; exit} r=d*1e9/ns; s=sprintf("%.1f",r);
-  split(s,p,"."); n=length(p[1]); o=""; for(i=1;i<=n;i++){o=o substr(p[1],i,1); if((n-i)%3==0 && i<n) o=o ","} printf "%s.%s", o, p[2] }'; }
-# ls_pct PART WHOLE — "12.34%"
-ls_pct(){ awk -v p="${1:-0}" -v w="${2:-0}" 'BEGIN{ if(w<=0){print "—"} else printf "%.2f%%", p*100/w }'; }
-
-ls_read_net(){ # ls_read_net PREFIX DEV — its counters into LSC[PREFIX_*]
-  local k d="/sys/class/net/$2/statistics"
-  for k in rx_bytes tx_bytes rx_packets tx_packets rx_dropped tx_dropped rx_errors tx_errors; do
-    LSC[$1_$k]="$(cat "$d/$k" 2>/dev/null || echo 0)"
-  done
-}
-
-# ls_sample NAME — one reading of everything.
-ls_sample(){
-  local n="$1" k v
-  LSC=()
-  LSC[ns]="$(date +%s%N)"
-  live_load "$n" || true
-  for k in "${!LV[@]}"; do LSC["l_$k"]="${LV[$k]}"; done
-  local pid="${LV[pid]:-}"
-  if [ -n "$pid" ] && [ -r "/proc/$pid/stat" ]; then
-    local st; st="$(cat "/proc/$pid/stat" 2>/dev/null)"; st="${st##*) }"
-    read -r -a f <<<"$st"
-    LSC[p_ticks]=$(( ${f[11]:-0} + ${f[12]:-0} ))
-    while read -r k v _; do
-      case "$k" in VmRSS:) LSC[p_rss]="$v" ;; VmHWM:) LSC[p_hwm]="$v" ;; VmSize:) LSC[p_vsz]="$v" ;; Threads:) LSC[p_thr]="$v" ;; esac
-    done < "/proc/$pid/status"
-    local fd fds=0 socks=0
-    for fd in /proc/"$pid"/fd/*; do
-      fds=$((fds+1))
-      [[ "$(readlink "$fd" 2>/dev/null)" == socket:* ]] && socks=$((socks+1))
-    done
-    LSC[p_fds]=$fds; LSC[p_socks]=$socks
-  fi
-  local cu cn cs ci cw cq cx ct
-  read -r _ cu cn cs ci cw cq cx ct _ < /proc/stat
-  LSC[c_user]=$cu; LSC[c_nice]=$cn; LSC[c_sys]=$cs; LSC[c_idle]=$ci; LSC[c_iow]=$cw; LSC[c_irq]=$cq; LSC[c_sirq]=$cx; LSC[c_steal]=$ct
-  while read -r k v _; do
-    case "$k" in MemTotal:|MemAvailable:|MemFree:|Buffers:|Cached:|SwapTotal:|SwapFree:) LSC["m_${k%:}"]="$v" ;; esac
-  done < /proc/meminfo
-  local l1 l5 l15
-  read -r l1 l5 l15 _ < /proc/loadavg
-  LSC[load1]=$l1; LSC[load5]=$l5; LSC[load15]=$l15
-  local ifc; ifc="$(default_iface)"; LSC[ifc]="${ifc:-}"
-  [ -n "$ifc" ] && ls_read_net i "$ifc"
-  [ -n "${LV[dev]:-}" ] && ls_read_net d "${LV[dev]}"
-  while read -r k v; do
-    case "$k" in TCP:) set -- $v; LSC[s_tcp]="$2"; LSC[s_tw]="$6" ;; UDP:) set -- $v; LSC[s_udp]="$2" ;; esac
-  done < /proc/net/sockstat
-  LSC[ct]="$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null || echo -)"
-  local dk; dk="$(ls_disks | tr '\n' ' ')"
-  if [ -n "$dk" ]; then
-    read -r "LSC[k_rd]" "LSC[k_wr]" < <(awk -v d=" $dk" '$3!="" && index(d, " " $3 " "){r+=$6; w+=$10} END{printf "%d %d\n", r, w}' /proc/diskstats)
-  fi
-  LSC[ctmax]="$(cat /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null || echo -)"
-}
-
-# d KEY — current minus previous (0 when either is missing or it went back).
-ls_d(){ local a="${LSC[$1]:-}" b="${LSP[$1]:-}"; case "$a$b" in *[!0-9]*|'') echo 0; return ;; esac
-  [ "$a" -ge "$b" ] && echo $(( a - b )) || echo 0; }
-
-# ls_frame NAME — the page body from the last two samples.
-ls_frame(){
-  local n="$1" out="" dt_ns cdt_ns
-  dt_ns=$(( ${LSC[ns]} - ${LSP[ns]:-${LSC[ns]}} ))
-  # The core's counters: their own interval, stamped in milliseconds.
-  cdt_ns=0
-  local a="${LSC[l_ts_ms]:-}" b="${LSP[l_ts_ms]:-}"
-  case "$a$b" in ''|*[!0-9]*) : ;; *) cdt_ns=$(( (a - b) * 1000000 )) ;; esac
-  local st; st=$(systemctl is-active "brokennode@$n" 2>/dev/null); [ -z "$st" ] && st=unknown
-  local now; now=$(date +%s)
-  if [ "$st" != active ] || [ -z "${LSC[l_ts]:-}" ]; then
-    out+="    Service: ${C_R}${st}${C_N} — the tunnel is not running (or its core predates live numbers).\n"
-    printf '%b' "$out"; return
-  fi
-  local role="foreign end"; [ "${LSC[l_role]:-}" = server ] && role="Iran relay"
-  out+="    ${C_G}● running${C_N} $(hdur $(( now - ${LSC[l_started]:-$now} )))   ${role} · ${LSC[l_transport]:-} · core ${LSC[l_version]:-?} · pid ${LSC[l_pid]:-?}\n"
-  out+="$(ui_rule)\n"
-  # Traffic.
-  local dup ddn; dup=$(ls_d l_up); ddn=$(ls_d l_down)
-  out+="    ${C_B}${C_BOLD}TRAFFIC${C_N}  ${C_D}(users' bytes through this tunnel; measured over $(awk -v n="$cdt_ns" 'BEGIN{printf "%.3f", n/1e9}') s)${C_N}\n"
-  out+="    ↓ download   $(ls_rate "$ddn" "$cdt_ns")   ${C_D}+$(num "$ddn") B${C_N}\n"
-  out+="    ↑ upload     $(ls_rate "$dup" "$cdt_ns")   ${C_D}+$(num "$dup") B${C_N}\n"
-  out+="    this run     ↓ $(ls_bytes "${LSC[l_down]:-0}")   ↑ $(ls_bytes "${LSC[l_up]:-0}")\n"
-  if [ -n "${LSC[l_life_up]:-}" ]; then
-    out+="    all time     ↓ $(ls_bytes "${LSC[l_life_down]:-0}")   ↑ $(ls_bytes "${LSC[l_life_up]:-0}")   ${C_D}(${LSC[l_runs]:-1} run(s), kept across restarts and updates)${C_N}\n"
-    [ -n "${LSC[l_life_peak]:-}" ] && [ "${LSC[l_src]:-}" != dev ] && out+="                 most at once $(num "${LSC[l_life_peak]}") · $(num "${LSC[l_life_conns]:-0}") connections opened, over every run\n"
-  fi
-  # Connections.
-  local u c t d; read -r u c t d < <(users_of)
-  out+="    ${C_B}${C_BOLD}CONNECTIONS${C_N}\n"
-  local who=""; [ "${LSC[l_role]:-}" = server ] && who="users $(num "$u") · "
-  out+="    now          ${who}connections $(num "$c") (tcp $(num "$t") · udp $(num "$d"))\n"
-  if [ "${LV[ct]:-}" = ok ]; then
-    out+="                 $(ct_note)\n"
-  else
-    out+="    since start  peak $(num "${LSC[l_peak]:-0}") at once · $(num "${LSC[l_conns]:-0}") opened\n"
-  fi
-  local lk="${LSC[l_links]:--1}"
-  if [ "$lk" != -1 ]; then
-    local ping=""; [ -n "${LSC[l_rtt_avg]:-}" ] && ping=" · ping min ${LSC[l_rtt_min]} / avg ${LSC[l_rtt_avg]} / max ${LSC[l_rtt_max]} ms"
-    out+="    links        $(num "$lk") up · $(num "${LSC[l_links_backoff]:-0}") retransmitting${ping}\n"
-  fi
-  local pls; pls="$(port_lines)"; [ -n "$pls" ] && out+="    by port\n$(printf '%s' "$pls" | sed 's/^  //')\n"
-  # The tunnel's device (kernel and packet tunnels).
-  if [ -n "${LSC[l_dev]:-}" ] && [ -n "${LSC[d_rx_bytes]:-}" ]; then
-    out+="    ${C_B}${C_BOLD}DEVICE${C_N} ${LSC[l_dev]}\n"
-    out+="    receive      $(ls_rate "$(ls_d d_rx_bytes)" "$dt_ns") · $(ls_per "$(ls_d d_rx_packets)" "$dt_ns") packets/s · total $(num "${LSC[d_rx_bytes]}") B, $(num "${LSC[d_rx_packets]}") packets\n"
-    out+="    send         $(ls_rate "$(ls_d d_tx_bytes)" "$dt_ns") · $(ls_per "$(ls_d d_tx_packets)" "$dt_ns") packets/s · total $(num "${LSC[d_tx_bytes]}") B, $(num "${LSC[d_tx_packets]}") packets\n"
-    out+="    dropped/errors  rx $(num "${LSC[d_rx_dropped]}")/$(num "${LSC[d_rx_errors]}") · tx $(num "${LSC[d_tx_dropped]}")/$(num "${LSC[d_tx_errors]}")\n"
-  fi
-  # The process.
-  if [ -n "${LSC[p_ticks]:-}" ]; then
-    local tck; tck=$(getconf CLK_TCK 2>/dev/null || echo 100)
-    local cores; cores=$(nproc 2>/dev/null || echo 1)
-    local pt; pt=$(ls_d p_ticks)
-    local one; one=$(awk -v t="$pt" -v k="$tck" -v n="$dt_ns" 'BEGIN{ if(n<=0){print "—"} else printf "%.2f%%", t/k*1e9/n*100 }')
-    local all; all=$(awk -v t="$pt" -v k="$tck" -v n="$dt_ns" -v c="$cores" 'BEGIN{ if(n<=0){print "—"} else printf "%.2f%%", t/k*1e9/n*100/c }')
-    out+="    ${C_B}${C_BOLD}THIS TUNNEL'S PROCESS${C_N}\n"
-    out+="    CPU          $one of one core · $all of all $cores\n"
-    out+="    memory       $(num "${LSC[p_rss]:-0}") KiB in use (peak $(num "${LSC[p_hwm]:-0}") KiB) · $(num "${LSC[p_vsz]:-0}") KiB reserved\n"
-    out+="    threads      $(num "${LSC[p_thr]:-0}") · open files $(num "${LSC[p_fds]:-0}") (sockets $(num "${LSC[p_socks]:-0}"))\n"
-  fi
-  # The server.
-  local cu cs cio cirq csi cst cid total busy
-  cu=$(( $(ls_d c_user) + $(ls_d c_nice) )); cs=$(ls_d c_sys); cio=$(ls_d c_iow)
-  cirq=$(ls_d c_irq); csi=$(ls_d c_sirq); cst=$(ls_d c_steal); cid=$(ls_d c_idle)
-  total=$(( cu + cs + cio + cirq + csi + cst + cid )); busy=$(( total - cid - cio ))
-  out+="    ${C_B}${C_BOLD}THIS SERVER${C_N}\n"
-  out+="    CPU          $(ls_pct "$busy" "$total") busy · user $(ls_pct "$cu" "$total") · system $(ls_pct "$cs" "$total") · irq $(ls_pct $(( cirq + csi )) "$total") · steal $(ls_pct "$cst" "$total") · iowait $(ls_pct "$cio" "$total")\n"
-  out+="    load         ${LSC[load1]} ${LSC[load5]} ${LSC[load15]} (1/5/15 min) · $(nproc 2>/dev/null || echo ?) cores\n"
-  local mt="${LSC[m_MemTotal]:-0}" ma="${LSC[m_MemAvailable]:-0}"
-  out+="    RAM          $(num $(( mt - ma ))) KiB used of $(num "$mt") KiB ($(ls_pct $(( mt - ma )) "$mt")) · $(num "$ma") KiB available\n"
-  local swt="${LSC[m_SwapTotal]:-0}" swf="${LSC[m_SwapFree]:-0}"
-  [ "$swt" -gt 0 ] && out+="    swap         $(num $(( swt - swf ))) KiB used of $(num "$swt") KiB\n"
-  if [ -n "${LSC[ifc]}" ]; then
-    out+="    network ${LSC[ifc]}  ↓ $(ls_rate "$(ls_d i_rx_bytes)" "$dt_ns")   ↑ $(ls_rate "$(ls_d i_tx_bytes)" "$dt_ns")\n"
-    out+="                 packets/s ↓ $(ls_per "$(ls_d i_rx_packets)" "$dt_ns") ↑ $(ls_per "$(ls_d i_tx_packets)" "$dt_ns") · dropped rx $(num "${LSC[i_rx_dropped]}") tx $(num "${LSC[i_tx_dropped]}") · errors rx $(num "${LSC[i_rx_errors]}") tx $(num "${LSC[i_tx_errors]}")\n"
-  fi
-  out+="    sockets      TCP $(num "${LSC[s_tcp]:-0}") in use ($(num "${LSC[s_tw]:-0}") closing) · UDP $(num "${LSC[s_udp]:-0}") · conntrack $(num "${LSC[ct]}") of $(num "${LSC[ctmax]}")\n"
-  local ol; ol="$(both_line "$n")"
-  [ -n "$ol" ] && out+="    ${C_B}${C_BOLD}OTHER END${C_N}\n$(printf '%s\n' "$ol" | sed 's/^/    /')\n"
-  printf '%b' "$out"
-}
-
-# ---------------------------------------------------------------------------
-#  Live charts — the same exact readings, drawn as graphs of the last minutes:
-#  the tunnel's download and upload, its connections, the server's and the
-#  tunnel process's CPU, RAM, the network card and the disk. Each chart keeps
-#  one value per second (LSH_<metric>, newest last) and scales to the highest
-#  value it shows, which is printed on its axis; CPU and RAM use 0–100%.
-# ---------------------------------------------------------------------------
-LSH_KEYS="dl ul conn links scpu pcpu ram swap load nrx ntx drd dwr"
-declare -A LSH=()   # metric -> "v1 v2 ... vN"
-LSH_MAX=240
-
-# ls_disks — the whole disks (not their partitions) as /proc/diskstats names them.
-ls_disks(){ awk '$3 ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/ {print $3}' /proc/diskstats 2>/dev/null; }
-
-# ls_push — after a sample: the per-second values of this interval onto the
-# history. Runs in the page's own shell (not a subshell), so the history lasts.
-ls_push(){
-  local ms=$(( (${LSC[ns]} - ${LSP[ns]:-${LSC[ns]}}) / 1000000 )) cms=0
-  local a="${LSC[l_ts_ms]:-}" b="${LSP[l_ts_ms]:-}"
-  case "$a$b" in ''|*[!0-9]*) : ;; *) cms=$(( a - b )) ;; esac
-  [ "$cms" -gt 0 ] || cms=$ms
-  local -A v=()
-  per(){ [ "$2" -gt 0 ] && echo $(( $1 * 1000 / $2 )) || echo 0; }
-  v[dl]=$(per "$(ls_d l_down)" "$cms"); v[ul]=$(per "$(ls_d l_up)" "$cms")
-  local u c t d; read -r u c t d < <(users_of); v[conn]=$c
-  local lk="${LSC[l_links]:--1}"; [ "$lk" = -1 ] && lk=0; v[links]=$lk
-  local cu cs cio cirq csi cst cid total
-  cu=$(( $(ls_d c_user) + $(ls_d c_nice) )); cs=$(ls_d c_sys); cio=$(ls_d c_iow)
-  cirq=$(ls_d c_irq); csi=$(ls_d c_sirq); cst=$(ls_d c_steal); cid=$(ls_d c_idle)
-  total=$(( cu + cs + cio + cirq + csi + cst + cid ))
-  [ "$total" -gt 0 ] && v[scpu]=$(( (total - cid - cio) * 10000 / total )) || v[scpu]=0
-  v[pcpu]=0
-  if [ -n "${LSC[p_ticks]:-}" ] && [ "$ms" -gt 0 ]; then
-    local tck; tck=$(getconf CLK_TCK 2>/dev/null || echo 100)
-    v[pcpu]=$(( $(ls_d p_ticks) * 1000 * 10000 / (tck * ms) ))   # hundredths of a percent of one core
-  fi
-  local mt="${LSC[m_MemTotal]:-0}" ma="${LSC[m_MemAvailable]:-0}"
-  [ "$mt" -gt 0 ] && v[ram]=$(( (mt - ma) * 10000 / mt )) || v[ram]=0
-  local swt="${LSC[m_SwapTotal]:-0}" swf="${LSC[m_SwapFree]:-0}"
-  [ "$swt" -gt 0 ] && v[swap]=$(( (swt - swf) * 10000 / swt )) || v[swap]=0
-  v[nrx]=$(per "$(ls_d i_rx_bytes)" "$ms"); v[ntx]=$(per "$(ls_d i_tx_bytes)" "$ms")
-  v[drd]=$(per $(( $(ls_d k_rd) * 512 )) "$ms"); v[dwr]=$(per $(( $(ls_d k_wr) * 512 )) "$ms")
-  v[load]=$(awk -v l="${LSC[load1]:-0}" 'BEGIN{printf "%d", l*100}')
-  unset -f per
-  local m h
-  for m in $LSH_KEYS; do
-    h="${LSH[$m]:-} ${v[$m]:-0}"; h="${h# }"
-    set -- $h
-    [ $# -gt "$LSH_MAX" ] && shift $(( $# - LSH_MAX ))
-    LSH[$m]="$*"
-  done
-}
-
-# ls_chart KIND TITLE COLOR HEIGHT WIDTH VALUES... — one chart, HEIGHT+1 lines
-# of exactly WIDTH columns. KIND: rate (bytes/s, drawn in bit/s), pct
-# (hundredths of a percent, 0–100%), pctauto (the same, scaled to its peak),
-# count. The newest value is on the right; the title carries it, the peak and
-# the average of what is drawn.
-ls_chart(){
-  local kind="$1" title="$2" col="$3" h="$4" w="$5"; shift 5
-  # Bytes, not characters: wid() counts a UTF-8 character once by skipping its
-  # continuation bytes, which gawk refuses as a range in a UTF-8 locale.
-  LC_ALL=C awk -v kind="$kind" -v title="$title" -v col="$col" -v h="$h" -v w="$w" -v N="${C_N}" -v D="${C_D}" -v vals="$*" '
-  function wid(t){ gsub(/[\200-\277]/,"",t); return length(t) }
-  function ax(x,  u){
-    if(kind=="rate"){ x*=8; u=""; if(x>=1000){x/=1000;u="K"} if(x>=1000){x/=1000;u="M"} if(x>=1000){x/=1000;u="G"}
-      return (u=="" ? sprintf("%d",x) : sprintf("%.1f%s",x,u)) }
-    return fmt(x) }
-  function fmt(x,  u){
-    if(kind=="rate"){ x*=8; u="bit/s"; if(x>=1000){x/=1000;u="K"} if(x>=1000){x/=1000;u="M"} if(x>=1000){x/=1000;u="G"}
-      if(u=="bit/s") return sprintf("%d bit/s",x); return sprintf("%.1f %sbit/s",x,u) }
-    if(kind=="pct"||kind=="pctauto") return sprintf("%.1f%%",x/100)
-    if(kind=="load") return sprintf("%.2f",x/100)
-    if(x>=1000000) return sprintf("%.1fM",x/1000000); if(x>=10000) return sprintf("%.1fK",x/1000)
-    return sprintf("%d",x) }
-  function rep(s,n,  o){ o=""; while(n-->0) o=o s; return o }
-  BEGIN{
-    n=split(vals,a," "); bw=w-9; if(bw<4) bw=4
-    s=n-bw+1; if(s<1) s=1
-    mx=0; sum=0; cnt=0
-    for(i=s;i<=n;i++){ if(a[i]+0>mx) mx=a[i]+0; sum+=a[i]; cnt++ }
-    avg=cnt?sum/cnt:0; cur=n?a[n]+0:0
-    top=mx
-    if(kind=="pct") top=10000
-    else if(kind=="pctauto"||kind=="load"){ if(top<100) top=100 }
-    else if(kind=="rate"){ if(top<125) top=125 }
-    else if(top<1) top=1
-    hd=title "  " fmt(cur)
-    tl=sprintf("peak %s · avg %s", fmt(mx), fmt(avg))
-    pad=w-wid(hd)-wid(tl); if(pad<1){ tl=sprintf("peak %s",fmt(mx)); pad=w-wid(hd)-wid(tl) }
-    if(pad<1){ tl=""; pad=w-wid(hd) }
-    if(pad<0) pad=0
-    printf "%s%s%s%s%s%s%s\n", col, hd, N, rep(" ",pad), D, tl, N
-    split("▁ ▂ ▃ ▄ ▅ ▆ ▇ █",blk," ")
-    for(r=h-1;r>=0;r--){
-      lab=""; if(r==h-1) lab=ax(top); else if(r==0) lab="0"
-      line=sprintf("%s%7s%s %s┤%s%s", D, substr(lab,1,7), N, D, N, col)
-      line=line rep(" ", bw-cnt)
-      for(i=s;i<=n;i++){
-        lv=(a[i]+0)/top*h*8; c=lv-r*8
-        if(r==0 && a[i]+0>0 && c<1) c=1
-        if(c>=8) ch="█"; else if(c>=1) ch=blk[int(c)]; else ch=" "
-        line=line ch }
-      printf "%s%s\n", line, N
-    }
-  }'
-}
-
-# ls_hist NAME FIELD N — the core's saved last 24 hours (a line a minute,
-# /var/lib/brokennode/NAME.hist) as N values, oldest first: the average
-# bytes per second in each slice for "up"/"down", the most at once for
-# "conns". Kept across restarts and updates; empty slices are 0.
-ls_hist(){
-  local hf="${HIST_DIR:-/var/lib/brokennode}/$1.hist"
-  [ -r "$hf" ] || { printf '0'; return; }
-  LC_ALL=C awk -v fld="$2" -v n="$3" -v now="$(( $(date +%s) / 60 ))" '
-    BEGIN{ c=(fld=="up")?2:(fld=="down")?3:4; span=1440 }
-    /^#/ {next}
-    { m=$1+0; if(m<=now-span || m>now) next
-      b=int((m-(now-span)-1)*n/span); if(b<0)b=0; if(b>=n)b=n-1
-      if(c==4){ if($c+0>v[b]) v[b]=$c+0 } else v[b]+=$c }
-    END{ secs=span*60/n
-      for(i=0;i<n;i++){ x=v[i]+0; if(c!=4) x=x/secs; printf "%s%d", (i?" ":""), x } }' "$hf"
-}
-
-# ls_hw — the hardware, one line: CPU model and clock, cores, RAM, disk,
-# temperature, uptime.
-ls_hw(){
-  local model mhz cores temp="" up disk
-  model="$(awk -F': *' '/^model name|^Hardware|^cpu model/{print $2; exit}' /proc/cpuinfo 2>/dev/null)"
-  model="$(printf '%s' "${model:-unknown CPU}" | tr -s ' ' | cut -c1-40)"
-  mhz="$(awk -F': *' '/^cpu MHz/{s+=$2;n++} END{if(n) printf "%.0f MHz", s/n}' /proc/cpuinfo 2>/dev/null)"
-  cores=$(nproc 2>/dev/null || echo ?)
-  local z t best=0
-  for z in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp1_input; do
-    [ -r "$z" ] || continue; t=$(cat "$z" 2>/dev/null) || continue
-    case "$t" in ''|*[!0-9]*) continue ;; esac
-    [ "$t" -gt "$best" ] && best=$t
-  done
-  [ "$best" -gt 0 ] && temp=" · $(( best / 1000 ))°C"
-  up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null)
-  disk="$(df -Pk / 2>/dev/null | awk 'NR==2{printf "disk / %.1f of %.1f GiB (%s)", $3/1048576, $2/1048576, $5}')"
-  printf '    %b%s%b · %s cores%s · RAM %s GiB · %s%s · up %s\n' "$C_W" "$model" "$C_N" "$cores" "${mhz:+ · $mhz}" \
-    "$(awk -v k="${LSC[m_MemTotal]:-0}" 'BEGIN{printf "%.1f", k/1048576}')" "$disk" "$temp" "$(hdur "${up:-0}")"
-}
-
-# ls_charts NAME — the chart view: two charts a row on a wide terminal, one on
-# a narrow one; the chart height fits the window.
-ls_charts(){
-  local n="$1" cols rows room
-  cols=$(tput cols 2>/dev/null || echo 80); rows=$(tput lines 2>/dev/null || echo 40)
-  room="${2:-30}"
-  local st; st=$(systemctl is-active "brokennode@$n" 2>/dev/null); [ -z "$st" ] && st=unknown
-  if [ "$st" != active ] || [ -z "${LSC[l_ts]:-}" ]; then
-    printf '%b' "    Service: ${C_R}${st}${C_N} — the tunnel is not running (or its core predates live numbers).\n"; return
-  fi
-  local role="foreign end"; [ "${LSC[l_role]:-}" = server ] && role="Iran relay"
-  local now; now=$(date +%s)
-  printf '%b' "    ${C_G}● running${C_N} $(hdur $(( now - ${LSC[l_started]:-$now} )))   ${role} · ${LSC[l_transport]:-} · core ${LSC[l_version]:-?} · pid ${LSC[l_pid]:-?}\n"
-  ls_hw
-  # Which charts, in pairs: the tunnel's, then the server's. A tunnel with no
-  # links (kernel, packet) shows the load instead; without swap, its slot
-  # takes the load (when the links have it) or stays empty.
-  local -A K=(
-    [dl]="rate|↓ Tunnel download|${C_G}" [ul]="rate|↑ Tunnel upload|${C_B}"
-    [conn]="count|⇄ Connections now|${C_Y}" [links]="count|⛓ Links up|${C_M}"
-    [scpu]="pct|▣ Server CPU|${C_R}" [pcpu]="pctauto|⚙ Tunnel CPU (of one core)|${C_M}"
-    [ram]="pct|▤ Server RAM used|${C_Y}" [swap]="pct|▤ Swap used|${C_D}" [load]="load|◔ Load (1 min)|${C_W}"
-    [nrx]="rate|↓ ${LSC[ifc]:-} receive|${C_G}" [ntx]="rate|↑ ${LSC[ifc]:-} send|${C_B}"
-    [drd]="rate|◫ Disk read|${C_W}" [dwr]="rate|◫ Disk write|${C_M}" )
-  local T=load S=""
-  [ "${LSC[l_links]:--1}" != -1 ] && T=links
-  if [ "${LSC[m_SwapTotal]:-0}" -gt 0 ]; then S=swap; elif [ "$T" = links ]; then S=load; fi
-  local -a L=(dl ul h_dl h_ul conn "$T" scpu pcpu ram "$S")
-  [ -n "${LSC[ifc]:-}" ] && L+=(nrx ntx)
-  [ -n "${LSC[k_rd]:-}" ] && L+=(drd dwr)
-  # Beside the numbers (3rd argument "compact"): the traffic now, the last
-  # 24 hours and the CPU, as many of them as the room above the numbers holds.
-  if [ "${3:-}" = compact ]; then
-    L=(dl ul h_dl h_ul scpu pcpu)
-    [ "$room" -lt 22 ] && L=(dl ul scpu pcpu)
-    [ "$room" -lt 12 ] && L=(dl ul)
-  fi
-  local e two=0 pw; if [ "$cols" -ge 100 ]; then two=1; pw=$(( (cols - 7) / 2 )); else pw=$(( cols - 5 )); fi
-  [ "$pw" -gt 90 ] && pw=90
-  local bw=$(( pw - 9 )); [ "$bw" -lt 4 ] && bw=4
-  local slice=$(( 1440 / bw )); [ "$slice" -lt 1 ] && slice=1
-  local -A LH=(); LH[h_dl]="$(ls_hist "$n" down "$bw")"; LH[h_ul]="$(ls_hist "$n" up "$bw")"
-  K[h_dl]="rate|↓ Last 24 h download (${slice} min a bar)|${C_G}"; K[h_ul]="rate|↑ Last 24 h upload|${C_B}"
-  local -a L2=(); for e in "${L[@]}"; do [ -n "$e" ] && L2+=("$e"); done
-  [ "$two" = 1 ] || L=("${L2[@]}")
-  local nrow=${#L2[@]}; [ "$two" = 1 ] && nrow=$(( (${#L[@]} + 1) / 2 ))
-  local h=$(( (room - 3) / nrow - 2 )); [ "$h" -lt 2 ] && h=2; [ "$h" -gt 8 ] && h=8
-  local i=0 kind title col A B
-  while [ "$i" -lt "${#L[@]}" ]; do
-    local k1="${L[$i]}" k2="${L[$((i+1))]:-}"
-    if [ "$two" = 1 ]; then
-      i=$(( i + 2 ))
-    else
-      i=$(( i + 1 )); k2=""
-    fi
-    [ -z "$k1" ] && { k1="$k2"; k2=""; }
-    [ -z "$k1" ] && continue
-    IFS='|' read -r kind title col <<<"${K[$k1]}"
-    A="$(ls_chart "$kind" "$title" "$col" "$h" "$pw" ${LH[$k1]:-${LSH[$k1]:-0}})"
-    if [ -n "$k2" ]; then
-      IFS='|' read -r kind title col <<<"${K[$k2]}"
-      B="$(ls_chart "$kind" "$title" "$col" "$h" "$pw" ${LH[$k2]:-${LSH[$k2]:-0}})"
-      paste -d $'\034' <(printf '%s\n' "$A") <(printf '%s\n' "$B") | sed $'s/^/    /; s/\034/   /'
-    else
-      printf '%s\n' "$A" | sed 's/^/    /'
-    fi
-    echo
-  done
-}
-
-# stats_page NAME — redrawn in place every second. "c" switches between the
-# charts and the exact numbers; any other key or Ctrl+C = back.
+# stats_page NAME — Live stats. The core draws it (`brokennode stats`): one
+# process reading the tunnel's counters and /proc once a second. Any key or
+# Ctrl+C = back.
 stats_page(){
-  local n="$1" leave=0 key view=both
-  trap 'leave=1' INT
-  local hdr
-  hdr="$(banner; ui_crumb "Manage tunnels" "$n" "Live stats"; echo -e "  ${C_D}redrawn every second · exact counts · ${C_N}${C_Y}c${C_N}${C_D} = charts + numbers → charts → numbers · any other key or Ctrl+C = back${C_N}")"
+  local n="$1"
   clear 2>/dev/null || true
-  printf '%s\n' "$hdr"
-  local top; top=$(printf '%s\n' "$hdr" | wc -l)
-  tput civis 2>/dev/null
-  LSP=(); LSH=(); ls_sample "$n"
-  local k; for k in "${!LSC[@]}"; do LSP[$k]="${LSC[$k]}"; done
-  sleep 1
-  while [ "$leave" -eq 0 ]; do
-    ls_sample "$n"
-    ls_push
-    local rows; rows=$(tput lines 2>/dev/null || echo 60)
-    local room=$(( rows - top - 1 )); [ "$room" -lt 3 ] && room=3
-    local out
-    case "$view" in
-      charts) out="$(ls_charts "$n" "$room")" ;;
-      numbers) out="$(ls_frame "$n")" ;;
-      *) # Both: the numbers below, the charts in the room above them.
-         local fr; fr="$(ls_frame "$n" | sed '1,2d')"
-         local fl; fl=$(printf '%s\n' "$fr" | wc -l)
-         out="$(ls_charts "$n" $(( room - fl - 1 )) compact)"$'\n'"$(ui_rule)"$'\n'"$fr" ;;
-    esac
-    for k in "${!LSC[@]}"; do LSP[$k]="${LSC[$k]}"; done
-    tput cup "$top" 0 2>/dev/null || printf '\033[%d;1H' $(( top + 1 ))
-    printf '%s\n' "$out" | head -n "$room" | sed 's/$/\x1b[K/'
-    printf '\033[J'
-    if [ -t 0 ]; then
-      if read -rsn1 -t 1 key 2>/dev/null; then
-        if [ "$key" = c ] || [ "$key" = C ]; then
-          case "$view" in both) view=charts ;; charts) view=numbers ;; *) view=both ;; esac
-        else
-          leave=1
-        fi
-        while read -rsn1 -t 0.05 key 2>/dev/null; do :; done
-      fi
-    else
-      leave=1
-    fi
-  done
-  tput cnorm 2>/dev/null
+  banner live_stats; ui_crumb "Manage tunnels" "$n" "Live stats"
+  if ! "$BIN" stats -h 2>&1 | grep -q -- '-once'; then
+    warn "This core is older than the manager — update it (main menu → Update) to see live stats."
+    ui_pause; return
+  fi
+  trap ':' INT   # Ctrl+C leaves the page, not the manager
+  "$BIN" stats -c "$CFG_DIR/$n.json" || ui_pause
   trap - INT
-  echo -e "\n${C_G}  ← back to menu${C_N}"; sleep 0.3
 }
 
 # speed_test NAME: ping, jitter, download and upload THROUGH the tunnel, with
@@ -2382,9 +2048,8 @@ stats_page(){
 speed_test(){
   local n="$1" cfg="$CFG_DIR/$1.json" histf="$CFG_DIR/.speedtests"
   local tr role; tr="$(jget "$cfg" transport)"; role="$(jget "$cfg" mode)"
-  echo
-  echo -e "${C_B}  Speed test: $n  (${tr})${C_N}  ${C_D}— the path between the servers, then the tunnel; about 1½ minutes${C_N}"
-  echo -e "  ${C_D}──────────────────────────────────────────────${C_N}"
+  banner speed_test; ui_crumb "Manage tunnels" "$n" "Speed test"
+  echo -e "  ${C_D}${tr} — the path between the servers, then the tunnel; about 1½ minutes${C_N}"; echo
   local cv; cv="$(core_version "$BIN")"
   if [ -n "$cv" ] && version_lt "$cv" 2.3.9; then
     warn "The installed core ($cv) has no speed test — update (main menu → Update) first."
@@ -2418,14 +2083,7 @@ speed_test(){
     if [ -n "$pavg" ]; then echo "  ping   ${pavg}ms   loss ${ploss}%   (20 pings to $peer)"
     else echo -e "  ${C_D}ping   the other server does not answer ping (the speed below does not need it)${C_N}"; fi
   fi
-  local rawres="" rawout=""
-  if [ -n "$full" ] && "$BIN" sync version >/dev/null 2>&1 && systemctl is-active brokennode-sync >/dev/null 2>&1; then
-    rawout="$("$BIN" sync speed -t "$secs" -p "$streams" "$n" 2>&1 | tee >(grep --line-buffered -v '^RESULT ' | sed -u 's/^/  /' >&2))"
-    rawres="$(printf '%s\n' "$rawout" | sed -n 's/^RESULT //p' | tail -n 1)"
-    [ -z "$rawres" ] && echo -e "  ${C_D}(no path speed: $(printf '%s\n' "$rawout" | sed -n 's/^ERROR: //p' | tail -1))${C_N}"
-  else
-    echo -e "  ${C_D}(the path speed needs the link between the servers: it starts with the menu, on both servers 2.8.28+)${C_N}"
-  fi
+  local rawres=""
 
   # 2. The tunnel: its transport only, exactly what the users get.
   echo
@@ -2571,7 +2229,7 @@ doctor_dial(){
 # doctor: one-shot self-diagnosis of the things that actually break tunnels
 # (BBR, ports, UDP reachability, public IP, packet loss, MTU, services).
 doctor(){
-  banner
+  banner diagnose
   ui_crumb "Health check"
   echo
   DOC_OK=0; DOC_WARN=0; DOC_BAD=0
@@ -3653,7 +3311,7 @@ edit_config(){
 
 manage_tunnels(){
   while true; do
-    banner; ui_crumb "Manage tunnels"; list_tunnels
+    banner manage; ui_crumb "Manage tunnels"; list_tunnels
     if [ "${#TUNNELS[@]}" -eq 0 ]; then read -t 30 -rp "  ▶ press ENTER to continue... " _; return; fi
     echo -e "  ${C_Y}${C_BOLD}1-${#TUNNELS[@]}${C_N} open a tunnel    ${C_Y}${C_BOLD}D${C_N} delete all    ${C_Y}${C_BOLD}Enter${C_N} back"
     echo
@@ -3667,7 +3325,7 @@ manage_tunnels(){
     local ED; ED="$(command -v nano || command -v vi)"
     while true; do
       [ -f "$CFG_DIR/$n.json" ] || break
-      banner; ui_crumb "Manage tunnels" "$n"; echo
+      banner "$(tunnel_icon "$n")"; ui_crumb "Manage tunnels" "$n"; echo
       tunnel_card "$n"
       local pfn; pfn=$(ports_failed "$n")
       [ "$pfn" -gt 0 ] && echo -e "  ${C_R}⚠ ${pfn} port(s) of this tunnel are NOT served (another program may hold them). Run 18) Diagnose.${C_N}"
@@ -4658,7 +4316,7 @@ pick_tunnel(){
 
 share_menu(){
   while true; do
-    banner; ui_crumb "Share codes"
+    banner security; ui_crumb "Share codes"
     echo -e "  ${C_D}One line to paste into the other server's terminal.${C_N}"
     echo
     ui_item 1 "Code for the other end" "pasted there, it sets up that server's side of a tunnel"
@@ -4723,7 +4381,6 @@ WantedBy=timers.target
 EOF
   systemctl daemon-reload 2>/dev/null
   systemctl enable --now brokennode-health.timer >/dev/null 2>&1
-  sync_auto
 }
 
 # health_check is the timer's body. It must stand alone (it is copied into
@@ -4740,13 +4397,7 @@ EOF
 # links up ("· N link(s) left", N > 0) is a healthy multi-link tunnel shedding
 # one link, not an outage. A fresh start gets 3 minutes to connect first.
 health_check(){
-  local f n st now started inv last ts syncrec=0
-  # The link between the servers, when it runs with recovery on, restarts
-  # tunnels itself — with limits and backoff, after asking the other server:
-  # two restarters would fight. This then only cleans up.
-  if [ -f /run/brokennode/sync-recovery ] && kill -0 "$(cat /run/brokennode/sync-recovery 2>/dev/null)" 2>/dev/null; then
-    syncrec=1
-  fi
+  local f n st now started inv last ts
   now="$(date +%s)"
   for f in "$CFG_DIR"/*.json; do
     [ -e "$f" ] || continue
@@ -4756,12 +4407,10 @@ health_check(){
     case "$st" in
       active) : ;;
       activating|reloading|deactivating) continue ;;   # systemd is already on it
-      *) [ "$syncrec" = 1 ] && continue
-         logger -t brokennode-health "restarting brokennode@$n (state: $st)" 2>/dev/null
+      *) logger -t brokennode-health "restarting brokennode@$n (state: $st)" 2>/dev/null
          systemctl restart "brokennode@$n" 2>/dev/null
          continue ;;
     esac
-    [ "$syncrec" = 1 ] && continue
     started="$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "brokennode@$n" 2>/dev/null)" +%s 2>/dev/null)"
     case "$started" in ''|*[!0-9]*) started=0 ;; esac
     [ $((now - started)) -lt 180 ] && continue
@@ -4846,10 +4495,7 @@ restart_all_tunnels(){
     local st; st="$(systemctl is-active "brokennode@$n" 2>/dev/null)"
     [ "$st" = active ] && info "restarted brokennode@$n (${C_G}active${C_N})" || err "brokennode@$n -> $st"
   done
-  # The link between the servers runs the core too: onto the new one.
-  if systemctl is-active brokennode-sync >/dev/null 2>&1; then
-    systemctl restart brokennode-sync && info "restarted the link between the servers (${C_G}active${C_N})"
-  fi
+  remove_node_sync
   [ "$any" = 0 ] && warn "No tunnels configured yet."
 }
 
@@ -4892,7 +4538,7 @@ auto_apply_bundled(){
   [ "$(id -u)" -eq 0 ] || return 0
   auto_tune_once
   fix_stray_proxy
-  sync_auto
+  remove_node_sync
   local src; src="$(detect_bin)"
   [ -n "$src" ] && [ -f "$src" ] || return 0
   if bundled_is_older "$src"; then
@@ -4921,6 +4567,7 @@ auto_apply_bundled(){
 # second folder, and the old one kept offering (and installing) its old core.
 update_self(){
   need_root
+  banner update; ui_crumb "Update"
   local tmp; tmp="$(mktemp)"
   if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o "$tmp" "$INSTALL_URL"
   else wget -q --tries=3 -O "$tmp" "$INSTALL_URL"; fi || { err "Could not download the installer ($INSTALL_URL)."; rm -f "$tmp"; return; }
@@ -5298,217 +4945,44 @@ remove_command(){
 
 sweep_temp(){ rm -f "$CFG_DIR"/.tune-*.json "$CFG_DIR"/.undo-*.json "$CFG_DIR"/.pair-*.json "$CFG_DIR"/.check-*.json 2>/dev/null; rm -rf "$CFG_DIR"/.import.* 2>/dev/null; }
 
-# ============================================================================
-#  Both servers — the two servers of a tunnel share its logs and state, look
-#  into its problems from both ends and restart what should run. It is the
-#  core's own `brokennode sync` (brokennode-sync.service): never on a user's
-#  packet path; the tunnels work the same without it. Nothing is set up by
-#  hand: each tunnel's token links its two servers, through the tunnel itself
-#  (no port of its own on either server).
-# ============================================================================
-SYNC_SVC=/etc/systemd/system/brokennode-sync.service
-
-sync_supported(){ [ -x "$BIN" ] && "$BIN" sync version >/dev/null 2>&1; }
-sync_running(){ systemctl is-active brokennode-sync >/dev/null 2>&1; }
-
-write_sync_unit(){
-  local want
-  want="$(cat <<EOF
-[Unit]
-Description=BrokenNode: both servers of each tunnel share logs, state and diagnosis
-After=network-online.target
-Wants=network-online.target
-StartLimitIntervalSec=0
-
-[Service]
-ExecStart=$BIN sync run
-Restart=always
-RestartSec=5
-# Kept small on purpose: it must never take what the tunnels need.
-Nice=10
-IOSchedulingClass=idle
-CPUQuota=25%
-MemoryMax=192M
-TasksMax=128
-
-[Install]
-WantedBy=multi-user.target
-EOF
-)"
-  [ "$(cat "$SYNC_SVC" 2>/dev/null)" = "$want" ] && return 1
-  printf '%s\n' "$want" > "$SYNC_SVC"
-  systemctl daemon-reload 2>/dev/null
-  return 0
-}
-
-# sync_auto — keep the link between the servers running while there are
-# tunnels (on every start of the menu, after a tunnel is made or imported).
-sync_auto(){
+# remove_node_sync — the link between the two servers (node sync, 2.8.24-2.8.25
+# and 2.8.27-2.8.35) and its API are gone: on a server that had them, stop and
+# delete the service and its stored state. The tunnels are not touched.
+remove_node_sync(){
   [ "$(id -u)" -eq 0 ] || return 0
-  sync_supported || return 0
-  local any=0 f
-  for f in "$CFG_DIR"/*.json; do [ -e "$f" ] && { any=1; break; }; done
-  if [ "$any" = 0 ]; then
+  local svc=/etc/systemd/system/brokennode-sync.service any=0
+  if [ -f "$svc" ] || systemctl is-active brokennode-sync >/dev/null 2>&1; then
     systemctl disable --now brokennode-sync >/dev/null 2>&1
-    return 0
+    rm -f "$svc"; systemctl daemon-reload >/dev/null 2>&1; any=1
   fi
-  if write_sync_unit; then
-    systemctl enable brokennode-sync >/dev/null 2>&1
-    systemctl restart brokennode-sync >/dev/null 2>&1
-  elif ! sync_running; then
-    systemctl enable --now brokennode-sync >/dev/null 2>&1
-  fi
+  [ -d /var/lib/brokennode/sync ] && { rm -rf /var/lib/brokennode/sync; any=1; }
+  rm -f /run/brokennode/sync.sock /run/brokennode/sync-recovery /run/brokennode/sync-link.sock
+  [ "$any" = 1 ] && info "The link between the servers and its API are removed; the tunnels are untouched."
   return 0
 }
 
-# sync_pager — long output, page by page when it is longer than the screen.
-sync_pager(){ if [ -t 1 ] && command -v less >/dev/null 2>&1; then less -R -F -X; else cat; fi; }
-
-# sync_log_colors — the severity in colour.
-sync_log_colors(){
-  sed -e "s/\[ERROR\]/$(printf '\033[0;31m')[ERROR]$(printf '\033[0m')/" \
-      -e "s/\[WARNING\]/$(printf '\033[1;33m')[WARNING]$(printf '\033[0m')/" \
-      -e "s/(remote)/$(printf '\033[0;90m')(remote)$(printf '\033[0m')/"
-}
-
-# both_line NAME — the other end of tunnel NAME, as the other server says
-# (or why it says nothing).
-both_line(){
-  sync_supported || return 0
-  local node ok rest any=0
-  while IFS=$'\t' read -r node ok rest; do
-    [ -n "$node" ] || continue
-    any=1
-    local c="$C_G"; [ "$ok" = ok ] || c="$C_R"
-    printf '%b\n' "${C_W}$node${C_N}  ${c}${rest}${C_N}"
-  done < <("$BIN" sync health -tunnel "$1" -brief 2>/dev/null)
-  if [ "$any" = 0 ]; then
-    if sync_running; then echo -e "${C_D}the other server has not answered yet (both need 2.8.32 or newer; the link goes through the tunnel)${C_N}"
-    else echo -e "${C_D}the link between the servers is not running (it starts with the menu)${C_N}"; fi
-  fi
-}
-
-# logs_page NAME — option 4: what both ends say now, and the logs — of this
-# server, or of both in time order — and the diagnosis from both ends.
+# logs_page NAME — option 4: this tunnel's log on this server.
 logs_page(){
   local n="$1"
   while true; do
-    banner; ui_crumb "Manage tunnels" "$n" "Logs"; echo
-    local ol; ol="$(both_line "$n")"
-    tunnel_state "$n"
-    local u c t d; read -r u c t d < <(users_of)
-    local sp; sp="$(speed_now "$n")"
-    echo -e "  ${C_D}this end${C_N}   ${TS_TXT}   ${C_D}users $(num "$u") · connections $(num "$c")${sp:+ · $sp}${C_N}"
-    if [ -n "$ol" ]; then
-      local first=1 l
-      while IFS= read -r l; do
-        if [ "$first" = 1 ]; then echo -e "  ${C_D}other end${C_N}  $l"; first=0; else echo -e "             $l"; fi
-      done <<<"$ol"
-    fi
-    echo
-    ui_item 1 "This server, live" "this tunnel's log as it happens (Ctrl+C = back)"
-    ui_item 2 "Both servers, live" "both logs in time order, as it happens (Ctrl+C = back)"
-    ui_item 3 "Both servers, history" "every event of this tunnel on both servers"
-    ui_item 4 "Problems only" "warnings and errors on both servers"
-    ui_item 5 "Diagnose from both ends" "each end checks itself; the two are compared"
+    banner coding; ui_crumb "Manage tunnels" "$n" "Logs"; echo
+    ui_item 1 "Live" "as it happens (Ctrl+C = back)"
+    ui_item 2 "Recent" "the last 300 lines"
+    ui_item 3 "Problems" "warnings and errors only"
     ui_item 0 "Back"
     echo
     case "$(menu_ask 'Choice')" in
       1) live_logs "$n" ;;
-      2) if need_link; then trap ':' INT; "$BIN" sync logs -tunnel "$n" -n 30 -f | sync_log_colors; trap - INT; else ui_pause; fi ;;
-      3) if need_link; then { "$BIN" sync health -tunnel "$n"; echo; "$BIN" sync traffic -tunnel "$n"; echo; "$BIN" sync logs -tunnel "$n" -n 400; } | sync_log_colors | sync_pager; fi; ui_pause ;;
-      4) if need_link; then "$BIN" sync logs -tunnel "$n" -view errors -n 400 | sync_log_colors | sync_pager; fi; ui_pause ;;
-      5) if need_link; then echo; "$BIN" sync diagnose "$n" | sync_log_colors; fi; ui_pause ;;
+      2) journalctl -u "brokennode@$n" -n 300 --no-pager -o short-iso 2>/dev/null | log_pager; ui_pause ;;
+      3) journalctl -u "brokennode@$n" -n 3000 --no-pager -o short-iso 2>/dev/null \
+           | grep -E '\[(ERR|WRN|WARN)\]|level=(error|warn)|panic|failed' | tail -n 200 | log_pager; ui_pause ;;
       0|__eof__) return ;;
     esac
   done
 }
 
-# need_link — the both-servers options need the link; it starts by itself.
-need_link(){
-  if ! sync_supported; then err "This core cannot do this: update BrokenNode on BOTH servers."; return 1; fi
-  sync_running || sync_auto
-  if ! sync_running; then
-    err "The link between the servers did not start: journalctl -u brokennode-sync -n 30"
-    return 1
-  fi
-}
-
-# ============================================================================
-#  API — read-only, for a Telegram bot or a web site (Iran server only). It is
-#  the link daemon's (brokennode-sync) own state read out: the tunnels, their
-#  traffic and history, the events of both servers, and callbacks that POST
-#  each event as it happens. `brokennode sync api ...` does the work; the
-#  daemon takes a change when it restarts.
-# ============================================================================
-api_hint(){
-  sync_supported || { echo "needs this release's core"; return; }
-  local u; u="$("$BIN" sync api status 2>/dev/null | sed -n 's/^api *on: sends to \([^ ]*\).*/\1/p' | head -1)"
-  if [ -n "$u" ]; then echo "on → $u"; else echo "off"; fi
-}
-
-# api_out: indent the CLI's lines; fail when it did (its "rc=N" last line).
-api_out(){ local l rc=1; while IFS= read -r l; do case "$l" in rc=*) rc="${l#rc=}" ;; *) echo "  $l" ;; esac; done; [ "$rc" = 0 ]; }
-
-# The daemon reads its settings every few seconds: nothing to restart. It
-# only has to run (sync_auto starts it while there are tunnels).
-api_apply(){ sync_auto; }
-
-api_menu(){
-  if ! sync_supported; then err "This core has no API: update BrokenNode first."; ui_pause; return; fi
-  while true; do
-    banner; ui_crumb "API"; echo
-    echo -e "  ${C_D}This server sends, to your bot's or site's URL: every event as it happens,${C_N}"
-    echo -e "  ${C_D}and the whole state (tunnels, users, traffic, speed) every 10 seconds.${C_N}"
-    echo -e "  ${C_D}No port is opened and nothing can be changed through it. Iran server only.${C_N}"
-    echo
-    "$BIN" sync api status 2>&1 | sed 's/^/    /'
-    echo
-    ui_item 1 "Set the URL" "turns it on (or changes where it sends)"
-    ui_item 2 "Turn off" ""
-    ui_item 3 "Send a test" "a signed test event to the URL"
-    ui_item 4 "Signing secret" "your bot checks X-BrokenNode-Signature with it"
-    ui_item 5 "How to use it" "what is sent, with an example"
-    ui_item 0 "Back"
-    echo
-    case "$(menu_ask 'Choice')" in
-      1) local u; u=$(ask "Your bot's or site's URL (https://...)" "")
-         [ -n "$u" ] && { "$BIN" sync api url "$u" 2>&1; echo "rc=$?"; } | api_out && api_apply
-         ui_pause ;;
-      2) "$BIN" sync api off && info "API off."; ui_pause ;;
-      3) "$BIN" sync api test 2>&1 | sed 's/^/  /'; ui_pause ;;
-      4) echo; echo -e "  ${C_Y}Keep it secret: it proves a request came from this server.${C_N}"
-         "$BIN" sync api secret 2>&1 | sed 's/^/  /'; ui_pause ;;
-      5) api_help; ui_pause ;;
-      0|__eof__) return ;;
-    esac
-  done
-}
-
-api_help(){
-  cat <<'HELP'
-
-  Every request is a POST with a JSON body; X-BrokenNode-Kind says which:
-
-    event    as it happens: {"version":2,"kind":"event","server":"iran","time":...,
-             "event":{"type","severity","tunnel_name","transport","message","origin_name",...}}
-             severity: info · warning · error — alert on warning and error only.
-    status   every 10 s: {"version":2,"kind":"status","server":...,"system":{cpus, load,
-             cpu_percent, memory, uptime},"summary":{tunnels, up, down, users, connections,
-             rx_bps, tx_bps},"tunnels":[{name, transport, state, connected, healthy,
-             users, connections, ping_ms, loss_pct, rx_bps, tx_bps, rx_bytes, tx_bytes,
-             lifetime, other_end, history_60m, ...}],"other_servers":[...]}
-
-  Check each one: X-BrokenNode-Signature = "sha256=" +
-     HMAC-SHA256(secret, X-BrokenNode-Timestamp + "." + body), and the timestamp is recent.
-
-  Python:
-    mac = hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
-    ok  = hmac.compare_digest("sha256=" + mac, sig) and abs(time.time() - int(ts)) < 300
-
-  Answer with 2xx. No token, password or IP address is ever in what is sent.
-HELP
-}
+# log_pager — long output page by page when it is longer than the screen.
+log_pager(){ if [ -t 1 ] && command -v less >/dev/null 2>&1; then less -R -F -X; else cat; fi; }
 
 main_menu(){
   auto_apply_bundled
@@ -5519,7 +4993,7 @@ main_menu(){
   # pointed at a relative path and never ran. Cheap and idempotent.
   [ -f "$HEALTH_SVC" ] && ! grep -q "$HEALTH_SH" "$HEALTH_SVC" 2>/dev/null && install_health
   while true; do
-    banner
+    banner idle
     dashboard
     local nt=0 f; for f in "$CFG_DIR"/*.json; do [ -e "$f" ] && nt=$((nt+1)); done
     echo
@@ -5531,7 +5005,6 @@ main_menu(){
     ui_section TOOLS
     ui_item 4 "Health check" "BBR, ports, path MTU, versions, running cores"
     ui_item 6 "Share codes" "set up the other server, or move every tunnel, with one paste"
-    ui_item 8 "API" "for a Telegram bot or a web site · $(api_hint)"
     echo
     ui_section SYSTEM
     ui_item 5 "Update BrokenNode" "download the latest into this folder"
@@ -5546,7 +5019,7 @@ main_menu(){
       4) doctor; read -t 30 -rp "  ▶ press ENTER to continue... " _ ;;
       5) update_self ;;
       6) share_menu ;;
-      8) api_menu ;;
+      7|8) warn "That option was removed (the link between the servers and its API)." ;;
       0|__eof__) echo; exit 0 ;;
       *) warn "Invalid." ;;
     esac
@@ -5585,6 +5058,5 @@ case "${1:-}" in
   update) update_self ;;
   apply) need_root; auto_apply_bundled </dev/null; info "Core: $("$BIN" version 2>/dev/null | head -n 1)" ;;
   ""|menu) main_menu ;;
-  sync) shift; exec "$BIN" sync "$@" ;;
-  *) echo "usage: sudo bash $SELF [server|client|manage|import <code>|share <tunnel>|backup|sync ...|transports|tune|restart-all|start-all|stop-all|doctor|update|apply|uninstall|version]"; exit 1 ;;
+  *) echo "usage: sudo bash $SELF [server|client|manage|import <code>|share <tunnel>|backup|transports|tune|restart-all|start-all|stop-all|doctor|update|apply|uninstall|version]"; exit 1 ;;
 esac
