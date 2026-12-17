@@ -3,6 +3,37 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.47
+
+### Fixed
+- **Full test (menu 9) said "This core is older than the manager"** with
+  the right core. The page checked the core with `lab -h`, which exits 2,
+  and the manager's pipefail took that as "not supported". Only the
+  manager changed; the tunnels are not restarted.
+- **Full test, from the first field reports:**
+  - udp and tcptun are no longer tried over IPv6 (they run over IPv4
+    only; they showed as config errors).
+  - The test now says what a failure means: a kernel tunnel that came up on
+    both ends but passed nothing = the path drops that IP protocol (ipip 4,
+    sit 41, gre 47); plain WireGuard failing where the disguised one works
+    = WireGuard is filtered; sctp failing over IPv4 but working over IPv6;
+    ws reset in one direction and fine in the other = a middlebox; mptcp
+    with idle round trips far above tcp's.
+  - "UDP receive buffer full" is no longer told to raise rmem_max when it
+    is already high (the tests' own full-speed UDP did it).
+  - A dropped burst of raw UDP is a warning, not a failure, when single
+    packets pass (the path rate-limits unknown UDP; UDP tunnels worked).
+  - "%!o(MISSING)" in the tunnel list header.
+
+### فارسی
+- **تست کامل (منو ۹) با core درست می‌گفت «core قدیمی است».** بررسی نسخه اشتباه بود؛
+  فقط منو عوض شد و تانل‌ها ری‌استارت نمی‌شوند.
+- **تست کامل، از گزارش‌های اول:** udp و tcptun دیگر روی IPv6 تست نمی‌شوند (فقط IPv4).
+  حالا معنی هر خطا را می‌گوید: تانل کرنلی که دو طرف بالا آمد ولی چیزی رد نشد = مسیر آن
+  پروتکل را می‌بندد (ipip، sit، gre)؛ WireGuard معمولی بسته ولی استتارشده باز؛ sctp روی
+  IPv4 گیر می‌کند ولی روی IPv6 کار می‌کند؛ ws در یک جهت reset می‌شود؛ mptcp با تأخیر
+  غیرعادی. توصیهٔ اشتباه rmem_max و خطای «%!o(MISSING)» هم رفع شد.
+
 ## 2.8.46
 
 Follows 2.8.38. Builds numbered 2.8.39–2.8.45 that circulated were not

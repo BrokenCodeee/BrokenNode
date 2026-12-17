@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.46"
+VERSION="2.8.47"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -4908,7 +4908,10 @@ lab_page(){
   clear 2>/dev/null || true
   banner; ui_crumb "Full test"
   ensure_core || { read -t 900 -rp "  ▶ press ENTER to go back to the menu... " _ 2>/dev/null || true; return; }
-  if ! "$BIN" lab -h 2>&1 | grep -q -- '-quick'; then
+  # Read first, then search: "lab -h" exits 2 (flag's help), and with
+  # pipefail that made the check fail on a core that has the test.
+  local labhelp; labhelp="$("$BIN" lab -h 2>&1)"
+  if [[ "$labhelp" != *-quick* ]]; then
     warn "This core is older than the manager — update it (main menu → Update) to run the full test."
     read -t 900 -rp "  ▶ press ENTER to go back to the menu... " _ 2>/dev/null || true; return
   fi
