@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.47"
+VERSION="2.8.48"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -597,17 +597,32 @@ input_ended(){
 # copy cfg_begin kept, so the tunnel is never restarted onto a config it
 # cannot run (a transport switch onto a port a user port already has, a typo
 # in an address, a word where a number goes).
-cfg_begin(){ cp -p "$1" "$(dirname "$1")/.undo-$(basename "$1")"; }
+#
+# An edit stopped half way (input ended — ask() sends TERM —, Ctrl+C, a dropped
+# SSH session) puts the kept copy back: the live file is never left half-edited
+# for the service to restart onto. No copy, no edit: a failed backup (a full
+# disk) stops before anything is touched.
+cfg_begin(){
+  cp -p "$1" "$(dirname "$1")/.undo-$(basename "$1")" || { err "Could not back up $1 — nothing was changed."; return 1; }
+  CFG_EDITING="$1"; trap cfg_abort TERM INT HUP
+}
+cfg_abort(){
+  local c="${CFG_EDITING:-}" u
+  if [ -n "$c" ]; then u="$(dirname "$c")/.undo-$(basename "$c")"; [ -f "$u" ] && mv -f "$u" "$c"; fi
+  exit 143
+}
+cfg_end(){ trap - TERM INT HUP; CFG_EDITING=""; }
 cfg_commit(){
   local cfg="$1" undo out rc=0; undo="$(dirname "$1")/.undo-$(basename "$1")"
   out="$("$BIN" -check -c "$cfg" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ] && ! grep -q 'flag provided but not defined' <<<"$out"; then
     [ -f "$undo" ] && mv -f "$undo" "$cfg"
+    cfg_end
     err "Not applied — the core refuses the change: $(check_reason "$out")"
     info "The previous settings are kept; the tunnel was not restarted."
     return 1
   fi
-  rm -f "$undo"
+  rm -f "$undo"; cfg_end
 }
 
 # check_reason OUTPUT — the one line of "$BIN -check" output that says what is
@@ -2487,7 +2502,7 @@ change_transport(){
   local foumove=0
   { [ "$wantfou" = 1 ] && [ -z "$curfou" ]; } || { [ "$wantfou" = 0 ] && [ -n "$curfou" ]; } && foumove=1
   if [ "$new" = "$cur" ] && [ "$newenc" = "$curenc" ] && [ "$foumove" = 0 ]; then info "already $cur/$curenc — nothing to do"; return; fi
-  cfg_begin "$cfg"
+  cfg_begin "$cfg" || return 1
   jset "$cfg" transport "$new"
   jset "$cfg" encryption "$newenc"
   # Drop transport-specific leftovers.
@@ -2595,7 +2610,7 @@ edit_security(){
   fam=$(transport_family "$tr")
   local work="$CFG_DIR/.tune-$n.json"
   cp -p "$cfg" "$work" || { err "Could not prepare the edit."; return; }
-  trap 'rm -f "$work"' RETURN
+  trap 'rm -f "$work"; trap - RETURN' RETURN  # a RETURN trap outlives the function otherwise
   echo; echo -e "${C_B}  Encryption & stealth of '$n'${C_N}  ${C_D}($tr, encryption: $enc) — blank keeps the current value${C_N}"
   echo -e "  ${C_D}──────────────────────────────────────────────${C_N}"
   if [ "$fam" = stream ] || [ "$tr" = udp ] || [ "$tr" = icmp ] || [ "$tr" = tcptun ]; then
@@ -2656,7 +2671,7 @@ change_relay_ip(){
     newip=$(ask "New IP of the other server" ""); newip="${newip// /}"; newip="${newip#[}"; newip="${newip%]}"
     [ -z "$newip" ] && { warn "cancelled"; return; }
     $isfam "$newip" || { err "'$newip' is not an address of the same family as local_ip ($(jget "$cfg" local_ip))."; return; }
-    cfg_begin "$cfg"
+    cfg_begin "$cfg" || return 1
     jset "$cfg" remote_ip "$newip"
     cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
     info "remote_ip: $cur -> $newip"
@@ -2676,7 +2691,7 @@ change_relay_ip(){
   [ -z "$newip" ] && { warn "cancelled"; return; }
   newip="${newip// /}"; newip="${newip#[}"; newip="${newip%]}"
   is_ipv4 "$newip" || is_ipv6 "$newip" || { err "'$newip' is not an IPv4 or IPv6 address."; return; }
-  cfg_begin "$cfg"
+  cfg_begin "$cfg" || return 1
   jset "$cfg" remote_addr "$(hostport "$newip" "$port")"
   cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
   info "$what: $cur -> $(hostport "$newip" "$port")"
@@ -2717,7 +2732,7 @@ change_direction(){
   local bproto=tcp; [ "$tr" = kcp ] && bproto=udp
   local bind remote port
   bind="$(jget "$cfg" bind_addr)"; remote="$(jget "$cfg" remote_addr)"
-  cfg_begin "$cfg"
+  cfg_begin "$cfg" || return 1
   if [ "$new" != "$cur" ]; then
     # The side that will listen needs bind_addr; the side that will dial needs
     # remote_addr. The tunnel port is the same number either way.
@@ -3008,7 +3023,7 @@ tune_tunnel(){
   # that would apply at the next restart.
   local work; work="$CFG_DIR/.tune-$n.json"
   cp -p "$cfg" "$work" || { err "Could not prepare the edit."; return; }
-  trap 'rm -f "$work"' RETURN
+  trap 'rm -f "$work"; trap - RETURN' RETURN  # a RETURN trap outlives the function otherwise
   if [ "$fam" != stream ]; then
     # Point-to-point tunnels have no smux, bind port or keepalive; what can be
     # tuned is the MTU and the addresses, which live in the config itself.
@@ -4007,7 +4022,7 @@ start_tunnel_unit(){
 share_install(){
   local f="$1" n="$2" cfg="$CFG_DIR/$2.json"
   if [ -f "$cfg" ]; then
-    cfg_begin "$cfg"; cat "$f" > "$cfg"; cfg_commit "$cfg" || return 1
+    cfg_begin "$cfg" || return 1; cat "$f" > "$cfg"; cfg_commit "$cfg" || return 1
   else
     new_cfg_file "$cfg"; cat "$f" > "$cfg"; core_check "$cfg" || return 1
   fi
@@ -4364,7 +4379,13 @@ running_cores(){
   for p in /proc/[0-9]*; do
     exe="$(readlink "$p/exe" 2>/dev/null)" || continue
     case "${exe##*/}" in brokennode|brokennode\ *|brokennode.new*|brokennode-linux-*) ;; *) continue ;; esac
-    v="$("$p/exe" version 2>/dev/null | sed -n 's/.* v\{0,1\}\([0-9][0-9.]*\)$/\1/p' | head -n 1)"
+    # Asked for its version only if root owns it and no one else can write it:
+    # this runs as root, and any user can start a binary named brokennode.
+    v=""
+    local own; own="$(stat -L -c '%u %a' "$p/exe" 2>/dev/null)"
+    if [ "${own%% *}" = 0 ] && [[ "${own##* }" =~ ^[0-7]*[0145][0145]$ ]]; then
+      v="$("$p/exe" version 2>/dev/null | sed -n 's/.* v\{0,1\}\([0-9][0-9.]*\)$/\1/p' | head -n 1)"
+    fi
     unit="$(grep -o 'brokennode@[^/]*\.service\|brokennode-sync\.service' "$p/cgroup" 2>/dev/null | head -n 1)"
     echo "${p#/proc/} ${v:-?} ${unit:--}"
   done
@@ -4970,6 +4991,15 @@ main_menu(){
   done
 }
 
+# The menus read and write tunnel configs with python3 (standard library only).
+# Without it every edit failed silently and still said it was done. The
+# commands that never touch a config stay usable without it: an unattended
+# update runs "apply", and a host must be able to uninstall.
+case "${1:-}" in
+  version|update|transports|_health|apply|uninstall|purge|restart-all|start-all|stop-all) ;;
+  *) command -v python3 >/dev/null 2>&1 || { err "python3 is needed (apt install -y python3 / dnf install -y python3) — nothing was changed."; exit 1; } ;;
+esac
+
 case "${1:-}" in
   lab|test) lab_page ;;
   server) create_tunnel server ;;
@@ -4984,7 +5014,7 @@ case "${1:-}" in
     units=""
     for f in "$CFG_DIR"/*.json; do [ -e "$f" ] || continue; n=$(basename "$f" .json); units="$units brokennode@$n"; done
     if [ -z "$units" ]; then echo "no tunnels found in $CFG_DIR"; exit 0; fi
-    echo "${action}ing:$units"
+    case "$action" in stop) echo "stopping:$units" ;; *) echo "${action}ing:$units" ;; esac
     # Enabled means "wanted running": stop disables (so the health check and a
     # reboot leave the tunnels down), start and restart enable.
     # shellcheck disable=SC2086

@@ -3,6 +3,47 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.48
+
+### Fixed
+- **smux: a write that timed out could still send the caller's buffer
+  later** (after Write returned, breaking the io.Writer contract; a reused
+  buffer could put wrong bytes on the wire). A timed-out data frame that is
+  still queued is now withdrawn; one already on the carrier is waited for
+  and reported as written. The stream window no longer counts bytes that
+  were never sent. Wire protocol unchanged; control frames unchanged.
+- **UDP relay:** a slow first session open no longer loses the first
+  answer (idle clock reset when the link is published); the tracked link
+  keeps the small-buffer receive path; dropped datagrams (pending overflow,
+  open failure, failed write, queue budget, stale) are now counted
+  (`udp-dropped`).
+- **MTCP:** picking a free link stops at the first idle link instead of
+  scanning every link (same choice; up to 99.9% less time with many links).
+- **Memory sizing honours the cgroup/container memory limit** instead of
+  the host's total RAM.
+- **Live stats (menu 8):** the terminal is restored on SIGHUP/SIGQUIT and
+  when the terminal disappears; a re-read of the same snapshot (also the
+  first two reads) no longer shows 0 rate; an unreadable value shows "unknown"; far less idle CPU.
+- **Manager:** an interrupted config edit rolls back; a tuning page no
+  longer breaks the menu that called it ("work: unbound variable"); a core
+  binary not owned by root is not executed; a clear error when python3 is
+  missing (update, apply, uninstall and start/stop/restart-all still work
+  without it).
+- **CI:** test steps that pipe output now fail on errors (pipefail); the
+  e2e suite fails instead of silently skipping when it cannot run as root;
+  the mixed-version test uses a pinned, checksummed old binary; reconnect,
+  slow-reader, packet-soak and harsh-path tests now run in the soak job.
+- Go toolchain 1.27.5 (four standard-library security fixes).
+
+### فارسی
+- smux: نوشتنی که timeout می‌خورد ممکن بود بعداً بافر برنامه را بفرستد؛ اصلاح شد.
+- UDP: پاسخ اول بعد از باز شدن کند جلسه گم نمی‌شود؛ بسته‌های دورریخته شمرده می‌شوند.
+- MTCP: انتخاب لینک آزاد بسیار سریع‌تر شد.
+- محدودیت حافظهٔ cgroup/کانتینر رعایت می‌شود.
+- آمار زنده (منو ۸): ترمینال در همهٔ حالت‌های خروج درست برمی‌گردد؛ مصرف CPU کمتر.
+- منو: ویرایش نیمه‌کارهٔ کانفیگ برمی‌گردد؛ خطای «work: unbound variable» رفع شد.
+- CI: تست‌هایی که شکست را پنهان می‌کردند اصلاح شدند.
+
 ## 2.8.47
 
 ### Fixed
