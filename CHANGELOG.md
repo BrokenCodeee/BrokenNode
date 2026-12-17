@@ -3,6 +3,21 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.49
+
+### Fixed
+- **A second l2tp tunnel on a server never started** while another l2tp
+  tunnel ran there ("l2tp tunnel id N is already used on this server by the
+  tunnel to <the other tunnel's server>"), even with different ids. Some
+  iproute2 builds ignore the id in `ip l2tp show tunnel tunnel_id N` and list
+  every tunnel; the core took the first one listed for the holder of its id.
+  Only the tunnel with this tunnel's own id counts now. Running tunnels are
+  not touched by the update beyond the usual restart.
+
+### فارسی
+- **تانل L2TP دوم روی یک سرور بالا نمی‌آمد** وقتی تانل L2TP دیگری روشن بود، حتی با
+  شناسه‌های متفاوت. هسته تانل دیگر را صاحب شناسهٔ خودش حساب می‌کرد. اصلاح شد.
+
 ## 2.8.48
 
 ### Fixed
