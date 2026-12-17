@@ -374,6 +374,17 @@ them; `brokennode cleanup` does it by hand. A rule another program added is not
 removed: Diagnose and the tunnel's log name it, with the command that removes
 it. For the exact answer about the foreign side, both servers need 2.8.6.
 
+## Full test of both servers
+
+**Full test** (main menu → 9, or `sudo BrokenNode lab`) runs on the Iran
+server. It asks for the foreign server's address, SSH port, user and
+password (Enter keeps the default; the password stays in memory), then
+tests both servers, the path between them and every transport and option
+both ends can run, IPv4 and IPv6, both directions, and says which works
+best for downloads and which for games, and why the others do not.
+Running tunnels are not touched; packages are installed only if you agree.
+The report is saved in `/root/brokennode-lab-*.txt` and `.json`.
+
 ## Tuning for games
 
 The menu's **Health check** now reports **jitter**, not just average ping. That
@@ -854,6 +865,15 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 همین کار را دستی انجام می‌دهد. قانونی که برنامهٔ دیگری گذاشته پاک نمی‌شود: Diagnose
 و لاگ تانل آن را با دستور حذفش نشان می‌دهند. برای جواب دقیقِ سمت سرور خارج، هر دو
 سرور باید 2.8.6 باشند.
+
+## تست کامل هر دو سرور
+
+**تست کامل** (منوی اصلی ← ۹، یا `sudo BrokenNode lab`) روی سرور ایران اجرا می‌شود. آدرس
+سرور خارج، پورت SSH، کاربر و رمز را می‌پرسد (Enter = پیش‌فرض؛ رمز فقط در حافظه می‌ماند)،
+بعد هر دو سرور، مسیر بینشان و همهٔ ترنسپورت‌ها و تنظیمات را روی IPv4 و IPv6 در هر دو جهت
+تست می‌کند و می‌گوید کدام برای دانلود و کدام برای بازی بهتر است و چرا بقیه کار نمی‌کنند.
+تانل‌های فعال دست نمی‌خورند و پکیج فقط با اجازهٔ شما نصب می‌شود. گزارش در
+`/root/brokennode-lab-*.txt` و `.json`.
 
 ## تنظیم برای بازی
 

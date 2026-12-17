@@ -3,6 +3,62 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.46
+
+Follows 2.8.38. Builds numbered 2.8.39–2.8.45 that circulated were not
+made from this source; to come back from one, run `BrokenNode.sh update`
+on both servers (it installs this release over it).
+
+### Added
+- **Full test (menu 9, `BrokenNode lab`).** Run it on the Iran server: it
+  asks for the foreign server's address, SSH port, user and password
+  (Enter keeps the default; the password is kept in memory only), logs in
+  and tests both servers (CPU steal, memory, disk, kernel modules, NIC
+  queues and drops, firewall), the path between them (ping, path MTU,
+  which ports and SNIs cross each way, raw speed, throttling) and every
+  transport and option both ends can run, IPv4 and IPv6, both directions:
+  speed, p50/p95/p99 ping, jitter, loss, CPU and memory, many users. Test
+  tunnels use their own names, free ports and files in /tmp: **tunnels
+  already running are not touched.** Packages are installed only if you
+  say yes. Reports: `/root/brokennode-lab-*.txt` and `.json`.
+
+### Fixed
+- **sctp: connected, then a big transfer never finished.** SCTP has no MSS
+  exchange and learns a smaller path only from ICMP, which many paths
+  drop: small packets passed and every full-size one vanished (measured:
+  stalled after 183 KB). Packets now fit a 1280-byte path, retransmit
+  timers are 200 ms–10 s instead of 1–60 s, and Nagle is off. New option
+  `sctp_maxseg` (0 = 1200, -1 = the kernel's choice). Note: Linux SCTP is
+  Reno-only, about 1.4 Mbit/s at 80 ms and 0.5% loss where tcp gives
+  120 — use tcp, mtcp or ws for downloads.
+- **mptcp:** the log now says when the kernel cannot keep the carrier's
+  unsent queue short (needs Linux 6.9+). Measured under load, mptcp's
+  ping is still about 3× tcp's (the kernel queues inside its subflows,
+  out of reach of the program): **for games use kcp or mtcp.**
+- Security: golang.org/x/net 0.64.0 (GO-2026-7051).
+
+### Upgrade / rollback
+- Upgrade: `sudo BrokenNode update` on **both servers**.
+- Rollback: before updating, keep the old core:
+  `sudo cp /usr/local/bin/brokennode /root/brokennode.prev`. To go back:
+  `sudo cp /root/brokennode.prev /usr/local/bin/brokennode` and restart the
+  tunnels (menu → tunnel → restart), on both servers.
+
+### فارسی
+- **تست کامل (منو ۹، `BrokenNode lab`)** روی سرور ایران: آدرس سرور خارج، پورت SSH،
+  کاربر و رمز را می‌پرسد (Enter = پیش‌فرض؛ رمز فقط در حافظه می‌ماند) و هر دو سرور،
+  مسیر بینشان (پینگ، MTU، پورت‌ها و SNIهای باز در هر جهت، سرعت خام، محدودیت سرعت) و همهٔ
+  ترنسپورت‌ها و تنظیمات را روی IPv4 و IPv6 در هر دو جهت تست می‌کند: سرعت، پینگ
+  p50/p95/p99، jitter، loss، CPU و رم. تانل‌های فعال دست نمی‌خورند؛ پکیج فقط با اجازهٔ
+  شما نصب می‌شود. گزارش در `/root/brokennode-lab-*`.
+- **sctp:** وصل می‌شد ولی انتقال حجیم گیر می‌کرد (بسته‌های بزرگ در مسیرهایی که ICMP را
+  می‌بندند گم می‌شدند). حالا بسته‌ها در مسیر ۱۲۸۰ بایتی جا می‌شوند و زمان‌سنج‌ها کوتاه‌ترند.
+  SCTP لینوکس ذاتاً کند است (~۱.۴ مگابیت در برابر ~۱۲۰ مگابیت tcp)؛ برای دانلود
+  tcp/mtcp/ws.
+- **mptcp:** زیر بار پینگش حدود ۳ برابر tcp است (صف داخل کرنل)؛ برای بازی kcp یا mtcp.
+- نسخه‌های ۲.۸.۳۹ تا ۲.۸.۴۵ از این سورس ساخته نشده‌اند؛ با `BrokenNode update` روی هر
+  دو سرور این نسخه جایگزینشان می‌شود.
+
 ## 2.8.38
 
 ### Added

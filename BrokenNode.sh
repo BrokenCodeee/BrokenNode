@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.38"
+VERSION="2.8.46"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -4899,6 +4899,27 @@ logs_page(){
   done
 }
 
+# lab_page — `brokennode lab`: from the Iran server, over SSH to the foreign
+# one, test both servers, the path between them and every transport with
+# temporary tunnels. The running tunnels are not touched. The core asks for
+# the foreign server's address and login itself (Enter takes the default).
+lab_page(){
+  need_root
+  clear 2>/dev/null || true
+  banner; ui_crumb "Full test"
+  ensure_core || { read -t 900 -rp "  ▶ press ENTER to go back to the menu... " _ 2>/dev/null || true; return; }
+  if ! "$BIN" lab -h 2>&1 | grep -q -- '-quick'; then
+    warn "This core is older than the manager — update it (main menu → Update) to run the full test."
+    read -t 900 -rp "  ▶ press ENTER to go back to the menu... " _ 2>/dev/null || true; return
+  fi
+  echo -e "  ${C_D}Run this on the Iran server. It connects to the foreign server over SSH, copies this${C_N}"
+  echo -e "  ${C_D}release there for the test only, and brings up temporary tunnels on free ports.${C_N}"
+  trap ':' INT   # Ctrl+C ends the test, not the manager
+  "$BIN" lab
+  trap - INT
+  read -t 900 -rp "  ▶ press ENTER to go back to the menu... " _ 2>/dev/null || true
+}
+
 # log_pager — long output page by page when it is longer than the screen.
 log_pager(){ if [ -t 1 ] && command -v less >/dev/null 2>&1; then less -R -F -X; else cat; fi; }
 
@@ -4923,6 +4944,7 @@ main_menu(){
     ui_section TOOLS
     ui_item 4 "Health check" "BBR, ports, path MTU, versions, running cores"
     ui_item 6 "Share codes" "set up the other server, or move every tunnel, with one paste"
+    ui_item 9 "Full test" "both servers, the path and every transport (run on the Iran server)"
     echo
     ui_section SYSTEM
     ui_item 5 "Update BrokenNode" "download the latest into this folder"
@@ -4938,6 +4960,7 @@ main_menu(){
       5) update_self ;;
       6) share_menu ;;
       7|8) warn "That option was removed (the link between the servers and its API)." ;;
+      9) lab_page ;;
       0|__eof__) echo; exit 0 ;;
       *) warn "Invalid." ;;
     esac
@@ -4945,6 +4968,7 @@ main_menu(){
 }
 
 case "${1:-}" in
+  lab|test) lab_page ;;
   server) create_tunnel server ;;
   client) create_tunnel client ;;
   manage) manage_tunnels ;;
@@ -4976,5 +5000,5 @@ case "${1:-}" in
   update) update_self ;;
   apply) need_root; auto_apply_bundled </dev/null; info "Core: $("$BIN" version 2>/dev/null | head -n 1)" ;;
   ""|menu) main_menu ;;
-  *) echo "usage: sudo bash $SELF [server|client|manage|import <code>|share <tunnel>|backup|transports|tune|restart-all|start-all|stop-all|doctor|update|apply|uninstall|version]"; exit 1 ;;
+  *) echo "usage: sudo bash $SELF [lab|server|client|manage|import <code>|share <tunnel>|backup|transports|tune|restart-all|start-all|stop-all|doctor|update|apply|uninstall|version]"; exit 1 ;;
 esac
