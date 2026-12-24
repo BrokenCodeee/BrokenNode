@@ -3,6 +3,111 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.50
+
+Configs, tokens and the wire format of data are unchanged; 2.8.49 on the other
+end keeps working. Update both servers all the same: some fixes sit on one end
+only.
+
+### New — Self-Healing Network (menu 7, `brokennode heal`)
+- Watches each tunnel from inside its own process: ping, jitter and loss
+  through the tunnel and outside it, links, retransmissions, and the server's
+  CPU, memory and tables. Learns what is usual for this tunnel and says, with
+  its evidence, what is wrong and what would help.
+- Finds the largest packet that crosses the path, to the byte, and corrects the
+  tunnel while it runs: no restart, users stay connected. Every change is
+  checked for some minutes and undone if it does not help; it goes back up when
+  the path does.
+- Puts back this tunnel's own route, device or firewall rules when another
+  program removes them.
+- **Off until you turn it on**, per tunnel: monitor, recommendation, manual or
+  safe auto, with daily limits, history, reports and an emergency stop. Never
+  changes the transport, encryption, or anything of the server's own network.
+- Works from one end alone. Downloads already open when the path starts to drop
+  large packets go on by themselves only if it is on at both ends.
+
+### Faster, with less CPU
+- **udp, icmp, tcptun:** many packets per system call in both directions (TUN
+  offload through wireguard-go's library, UDP GSO/GRO, sendmmsg). In the lab,
+  against the previous build: udp 2.4 times the speed with 62% less CPU per
+  GiB, icmp +40% and −29%, tcptun +32% and −26%. With the tunnel full, the
+  slowest 1% of udp round trips fell from about 500 ms to 22 ms.
+- **kcp:** UDP GSO/GRO as well: about 24% less CPU per GiB.
+- What crosses the path is unchanged, so either end may be the older release;
+  each server gains on its own. A kernel or network card without the feature
+  goes on one packet at a time; `"offload": "off"` in the config forces that
+  (it replaces `BN_NO_BATCH`).
+- **A server short of memory** (under 256 MB and under a fifth free): the
+  tunnel hands garbage back early. kcp used 43 MB instead of 97 MB there,
+  for about 7% more CPU. Elsewhere nothing changes.
+
+### Fixed — tunnels
+- **A kernel tunnel (gre, gretap, ipip, sit, l2tp, wireguard) could be up and
+  carry no user** on a server whose firewall ends in a REJECT/DROP: the
+  tunnel's rules now go ahead of it. TCP's segment size is clamped to the
+  tunnel's MTU, the path's MTU is searched for, and a missing iptables is
+  said before the tunnel is saved.
+- **kcp: every restart or update cut the users for 10 seconds or more.** An
+  end that stops now says so and the other redials at once (measured: about
+  2 s for the relay, 0.3 s for the foreign end).
+- **icmp:** a relay with an icmp tunnel answers ordinary pings again. A
+  foreign end no longer shows "up" (or blames the token) when the relay's
+  tunnel is stopped and the relay's kernel answers in its place.
+- **tcpnomux:** the regular sweep of idle carriers briefly made the tunnel
+  look down and dial a second set of carriers.
+- **udp/icmp:** lookups end as soon as they are answered, a service that is
+  down takes one session instead of many, waiting sessions hold no buffer.
+- **tcptun:** a new connection no longer waits on a write to the dead one.
+- **Quota:** two writers could lose part of the counted traffic.
+- **Ports kept from outgoing connections** are given back when a tunnel stops,
+  fails or is killed; they stayed reserved, even after an uninstall.
+- The other end's release is asked for before it is called "older than 2.8.6".
+
+### Fixed — menu
+- After each change on a tunnel's page the "press ENTER" prompt was invisible
+  and the page looked frozen for up to two minutes.
+- Enter on the direction page turned a direct tunnel into a reverse one; it
+  now keeps the current value. A page left unchanged no longer restarts the
+  tunnel.
+- Changing the transport, direction or encryption prints the other end's code.
+- Overwriting a tunnel, or an edit cut off halfway, never loses the working
+  config. Ids and ports already in use are refused before saving.
+- A tunnel that dies at every start is shown as FAILED with its reason. A
+  kernel module this server lacks is named before the tunnel is created.
+- A quota like "1.5TB" or "500GB" is read as such ("1tb" used to mean 1 GB and
+  a word meant unlimited). Persian and Arabic digits work everywhere.
+- Diagnose and Health check: also for the foreign end (its firewall, with the
+  command that opens it); no false warnings for udp/icmp tunnels.
+
+### Fixed — going back, testing
+- Full test (menu 9): a gre/ipip/sit tunnel to another server no longer makes
+  it skip that transport, and it says so when every tunnel in one direction
+  fails while the other direction works.
+- `BROKENNODE_REF=<commit>` with the installer really goes back to that
+  release; before, the menu went back and the newer core stayed.
+- Full test (menu 9) tries the users' path with ids of its own, and the speed
+  test reports seconds in which nothing moved.
+
+### فارسی
+- **تازه: شبکهٔ خودترمیم (منوی ۷):** هر تانل را زیر نظر می‌گیرد، می‌گوید مشکل چیست و چرا، بزرگ‌ترین
+  بستهٔ سالم مسیر را تا یک بایت پیدا می‌کند و بدون ری‌استارت اعمال می‌کند؛ اگر بهتر نشد خودش برمی‌گرداند.
+  تا روشنش نکنید خاموش است و فقط روی یک سرور هم کار می‌کند.
+- **سریع‌تر با CPU کمتر:** udp حدود ۲٫۴ برابر سرعت با ۶۲٪ CPU کمتر، icmp حدود ۴۰٪ سریع‌تر،
+  tcptun حدود ۳۲٪ سریع‌تر و kcp حدود ۲۴٪ CPU کمتر (سنجش آزمایشگاهی). با نسخهٔ قبلی در طرف مقابل
+  هم کار می‌کند. روی سرور کم‌رم، kcp حدود نصف حافظه می‌گیرد.
+- **تانل‌های کرنلی (gre، l2tp، wireguard و …)** روی سروری که فایروالش آخر سر همه چیز
+  را می‌بندد، «وصل» بودند ولی کاربر رد نمی‌شد. اصلاح شد. اندازهٔ بسته (MTU/MSS) هم خودکار
+  تنظیم می‌شود و نبودن iptables قبل از ساخت گفته می‌شود.
+- **kcp:** هر ری‌استارت یا آپدیت، کاربرها را بیشتر از ۱۰ ثانیه قطع می‌کرد؛ حالا حدود ۲ ثانیه.
+- **icmp:** سرور ایران دوباره به پینگ معمولی جواب می‌دهد و وقتی تانل سمت مقابل خاموش است
+  دیگر به اشتباه «وصل» نشان داده نمی‌شود.
+- **منو:** صفحهٔ تانل بعد از هر تغییر یخ نمی‌زند؛ Enter جهت و رمزنگاری را عوض نمی‌کند؛ صفحهٔ
+  بدون تغییر تانل را ری‌استارت نمی‌کند؛ کد سرور مقابل بعد از تغییر چاپ می‌شود.
+- تانلی که هر بار موقع شروع می‌افتد با دلیلش FAILED نشان داده می‌شود؛ کانفیگ سالم گم نمی‌شود.
+- سهمیه با TB و GB و عدد فارسی درست خوانده می‌شود.
+- پورت‌های رزروشده بعد از توقف یا حذف تانل آزاد می‌شوند.
+- برگشت به نسخهٔ قبلی با `BROKENNODE_REF` واقعاً انجام می‌شود.
+
 ## 2.8.49
 
 ### Fixed

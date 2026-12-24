@@ -157,6 +157,17 @@ if [ "$(id -u)" -ne 0 ]; then
   echo -e "${C_D}    cd $DIR && sudo bash BrokenNode.sh${C_N}"
   exit 0
 fi
+# An earlier release asked for by name (BROKENNODE_REF): the manager never puts
+# an older core over a newer one by itself (a forgotten second folder used to
+# undo updates that way), so going back changed the menu and left the newer
+# core running. Put the core in place here; the manager restarts the tunnels.
+CORE="${BROKENNODE_CORE:-/usr/local/bin/brokennode}" # another path: the installer's tests
+if [ -n "${BROKENNODE_REF:-}" ] && [ -x "$CORE" ] && ! cmp -s "bin/brokennode-linux-${ARCH}" "$CORE"; then
+  was="$("$CORE" version 2>/dev/null || true)"
+  cp "bin/brokennode-linux-${ARCH}" "$CORE.new" && chmod 0755 "$CORE.new" && mv -f "$CORE.new" "$CORE" \
+    || { rm -f "$CORE.new"; die "Could not replace $CORE — the core stays as it was."; }
+  info "Core: ${was:-unknown} → $("$CORE" version 2>/dev/null) (BROKENNODE_REF)"
+fi
 if [ ! -t 0 ] && [ "$#" -eq 0 ]; then
   # Piping the installer into bash leaves the menu with no keyboard.
   warn "No terminal attached — start the menu yourself:"

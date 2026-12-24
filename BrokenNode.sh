@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.49"
+VERSION="2.8.50"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -30,6 +30,13 @@ C_R='\033[0;31m'; C_G='\033[0;32m'; C_Y='\033[1;33m'; C_B='\033[0;36m'; C_M='\03
 info(){ echo -e "${C_G}  [+]${C_N} $*"; }
 warn(){ echo -e "${C_Y}  [!]${C_N} $*"; }
 err(){ echo -e "${C_R}  [x]${C_N} $*" >&2; }
+# ascii_digits TEXT — Persian and Arabic digits as 0-9: a phone's Persian
+# keyboard types them, and every number was refused.
+ascii_digits(){
+  local v="$1" i fa=(۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹) ar=(٠ ١ ٢ ٣ ٤ ٥ ٦ ٧ ٨ ٩)
+  case "$v" in *[!\ -~]*) for i in 0 1 2 3 4 5 6 7 8 9; do v="${v//${fa[i]}/$i}"; v="${v//${ar[i]}/$i}"; done ;; esac
+  printf '%s\n' "$v"
+}
 # ask PROMPT [DEFAULT] — one answer. When input has ended (Ctrl+D, a dropped
 # SSH session, a script that ran out of answers) a question WITH a default takes
 # it, as before; one without a default stops the manager instead. Those are the
@@ -43,18 +50,18 @@ ask(){
     echo -e "${C_B}  ?${C_N} $p: ${C_Y}$d${C_N} ${C_D}(chosen automatically)${C_N}" >&2
     echo "$d"; return 0
   fi
-  if [ -n "$d" ]; then read -rp "$(echo -e "${C_B}  ?${C_N} $p [${C_D}$d${C_N}]: ")" a; echo "${a:-$d}"; return 0; fi
+  if [ -n "$d" ]; then read -rp "$(echo -e "${C_B}  ?${C_N} $p [${C_D}$d${C_N}]: ")" a; ascii_digits "${a:-$d}"; return 0; fi
   if ! read -rp "$(echo -e "${C_B}  ?${C_N} $p: ")" a && [ -z "$a" ]; then
     echo >&2; err "Input ended — stopped (nothing was saved from this question on)."
     kill -TERM "$$" 2>/dev/null; exit 1
   fi
-  echo "$a"
+  ascii_digits "$a"
 }
 # menu_ask PROMPT — a menu choice; "__eof__" once input has ended. The menus
 # loop until a choice exits them, and ask() cannot tell end of input from an
 # empty answer, so a closed stdin (a script feeding the menu, a dropped SSH
 # session) spun them forever printing "Invalid.".
-menu_ask(){ local a; if read -rp "$(echo -e "${C_B}  ?${C_N} $1: ")" a; then echo "$a"; else echo "__eof__"; fi; }
+menu_ask(){ local a; if read -rp "$(echo -e "${C_B}  ?${C_N} $1: ")" a; then ascii_digits "$a"; else echo "__eof__"; fi; }
 # is_ipv4 ADDR — a dotted quad, each part 0-255 without leading zeros (the
 # core's parser refuses "01.2.3.4").
 is_ipv4(){ local q='(0|[1-9][0-9]{0,2})'; [[ "$1" =~ ^$q\.$q\.$q\.$q$ ]] || return 1
@@ -271,26 +278,27 @@ tunnel_listens(){
   { [ "$m" = server ] && [ "$d" = reverse ]; } || { [ "$m" = client ] && [ "$d" = direct ]; }
 }
 
-# pick_direction [TRANSPORT] — reverse, direct, or proxy-reverse /
+# pick_direction [TRANSPORT [CURRENT]] — Enter keeps CURRENT. reverse, direct, or proxy-reverse /
 # proxy-direct: a SOCKS5/HTTP proxy on the Iran server in place of port
 # forwards. The proxy still rides a tunnel, so it asks which server connects.
 # tcpnomux does not multiplex and cannot carry the proxy.
 pick_direction(){
-  local tr="${1:-}" max=3
-  [ "$tr" = tcpnomux ] && max=2
+  local tr="${1:-}" cur="${2:-reverse}" max=3 def=1
+  case "$cur" in direct) def=2 ;; proxy*) def=3 ;; esac
+  if [ "$tr" = tcpnomux ]; then max=2; case "$cur" in proxy-direct) def=2 ;; proxy*) def=1 ;; esac; fi
   echo -e "${C_B}  Connection direction:${C_N}" >&2
   echo -e "   1) reverse  the FOREIGN server connects to the Iran server  ${C_D}(classic)${C_N}" >&2
   echo -e "   2) direct   the IRAN server connects to the foreign server" >&2
   [ "$max" = 3 ] && echo -e "   3) proxy    a SOCKS5/HTTP proxy on the Iran server  ${C_D}(no port forwards: users set it in their app or browser)${C_N}" >&2
   echo -e "  ${C_D}Pick direct when connections INTO the Iran server are being cut.${C_N}" >&2
   echo -e "  ${C_D}Both servers must use the SAME choice.${C_N}" >&2
-  local d; d=$(ask "Choice [1-$max]" "1")
+  local d; d=$(ask "Choice [1-$max]" "$def")
   case "$d" in
     2|d|direct) echo direct ;;
     3|p|proxy)
       if [ "$max" = 2 ]; then echo reverse; return; fi
       echo -e "  ${C_D}The proxy runs over the tunnel. Which server connects to the other?${C_N}" >&2
-      local w; w=$(ask "1) the FOREIGN server connects to Iran (reverse)   2) IRAN connects to the foreign server (direct)" "1")
+      local w; w=$(ask "1) the FOREIGN server connects to Iran (reverse)   2) IRAN connects to the foreign server (direct)" "$([ "$cur" = proxy-direct ] && echo 2 || echo 1)")
       [ "$w" = 2 ] && echo proxy-direct || echo proxy-reverse ;;
     *) echo reverse ;;
   esac
@@ -351,6 +359,10 @@ for f in sorted(glob.glob(os.path.join(d, "*.json"))):
             proto = spec.rsplit("/", 1)[1] if "/" in spec else "tcp"
             for pr in (("tcp", "udp") if proto == "both" else (proto,)):
                 print(port + "/" + pr)
+        # The proxy listens too: two tunnels both offered 1080.
+        sp = str(c.get("socks") or "").rsplit(":", 1)[-1].strip()
+        if c.get("mode") == "server" and sp.isdigit():
+            print(sp + "/tcp")
         # A tunnel's own port is taken only where it listens: the relay in
         # reverse mode, the foreign server in direct mode.
         # Same rule as the core (Config.Direct): direction counts only for
@@ -467,6 +479,11 @@ def used_ports(proto, excl):
             v = str(c.get(k) or "")
             if ":" in v and v.rsplit(":", 1)[1].isdigit():
                 used.add(int(v.rsplit(":", 1)[1]))
+        sp = str(c.get("socks") or "").rsplit(":", 1)[-1]
+        if sp.isdigit():
+            used.add(int(sp))
+        if c.get("fou_port"):
+            used.add(int(c["fou_port"]))
         if t == "l2tp":
             used.add(int(c.get("l2tp_port") or 1701))
         if t in ("udp", "icmp", "tcptun"):
@@ -496,6 +513,18 @@ def pick(lo, hi, used):
     free = [v for v in range(lo, hi + 1) if v not in used]
     return random.choice(free) if free else lo
 
+if cmd == "taken":  # taken udp|tcp|icmp|l2tpid VALUE EXCL — by another tunnel here
+    kind, v, excl = args[0], int(args[1]), args[2]
+    def sh(*a): return ""
+    mine = set()
+    for _, c in configs(excl):
+        if kind == "icmp":
+            if c.get("transport") == "icmp": mine.add(int(c.get("carrier_port") or 6262))
+        elif kind == "l2tpid":
+            if c.get("transport") == "l2tp": mine |= {int(c.get("l2tp_tunnel_id") or 1000), int(c.get("l2tp_session_id") or 1000)}
+    if kind in ("udp", "tcp"):
+        mine = used_ports(kind, excl)
+    sys.exit(0 if v in mine else 1)
 if cmd == "alloc":
     what = args[0]
     if what == "net":
@@ -506,6 +535,75 @@ if cmd == "alloc":
         print(pick(1000, 60000, used_l2tp(args[1])))
 PYEOF
 }
+
+# need_support TRANSPORT — say, before a tunnel is saved, what this server
+# lacks for it: the kernel module, or iptables for a tunnel that forwards with
+# it. Created anyway, such a tunnel only restarted for ever.
+need_support(){
+  local m="" miss=""
+  case "$1" in gre|gretap) m=ip_gre ;; gre+udp) m=fou ;; ipip|sit|sctp|wireguard) m="$1" ;; l2tp) m=l2tp_eth ;; esac
+  if [ -n "$m" ] && [ ! -d "/sys/module/$m" ] && ! grep -q "/$m\.ko" "/lib/modules/$(uname -r)/modules.builtin" 2>/dev/null \
+     && command -v modprobe >/dev/null 2>&1 && ! modprobe -q "$m" 2>/dev/null; then
+    miss="the kernel module '$m' (a container, or a reduced kernel: ask the provider, or install linux-modules-extra)"
+  fi
+  case "$1" in gre|gretap|gre+udp|ipip|sit|l2tp|wireguard)
+    command -v iptables >/dev/null 2>&1 || miss="${miss:+$miss, and }iptables (apt install -y iptables / dnf install -y iptables)" ;;
+  esac
+  [ -n "$miss" ] || return 0
+  warn "This server lacks $miss: '$1' cannot run here."
+  yes_no "Continue with $1 anyway? y/N" n
+}
+
+# alloc_for CFG NAME — give the config what its (new) transport needs: a
+# tunnel id or port no other tunnel here uses.
+# Values that are there and free stay.
+alloc_for(){
+  local cfg="$1" n="$2" t v kind="" key
+  t="$(jget "$cfg" transport)"
+  case "$t" in
+    l2tp)
+      for key in l2tp_tunnel_id l2tp_session_id; do
+        v="$(jget "$cfg" "$key")"
+        if [ -z "$v" ] || bnpy taken l2tpid "$v" "$n"; then jset "$cfg" "$key" "$(bnpy alloc l2tpid "$n")" int; fi
+      done ;;
+    *) for key in l2tp_tunnel_id l2tp_session_id l2tp_encap l2tp_port; do jset "$cfg" "$key" "" del; done ;;
+  esac
+  key=carrier_port
+  case "$t" in
+    l2tp) key=l2tp_port; kind=udp; [ "$(jget "$cfg" l2tp_encap)" = ip ] && kind="" ; jset "$cfg" carrier_port "" del ;;
+    udp|wireguard) kind=udp ;; tcptun) kind=tcp ;; icmp) kind=icmp ;;
+    *) kind=""; jset "$cfg" carrier_port "" del ;;
+  esac
+  [ "$t" = wireguard ] || jset "$cfg" wg_obfs "" del
+  if [ -n "$kind" ]; then
+    v="$(jget "$cfg" "$key")"
+    if [ -z "$v" ] || bnpy taken "$kind" "$v" "$n"; then
+      if [ "$kind" = icmp ]; then v="$(next_free_int carrier_port:icmp 6262 "$n")"; else v="$(bnpy alloc port "$kind" "$n")"; fi
+      jset "$cfg" "$key" "$v" int
+    fi
+  fi
+}
+
+# gb_value TEXT — a quota as GB: "500", "500GB", "1.5TB", "200 mb"; empty, 0
+# or "unlimited" is 0. Anything else fails: "1tb" was read as 1 GB, and a word
+# as unlimited.
+gb_value(){
+  local v; v="$(printf '%s' "$1" | tr -d ' ' | tr 'A-Z,٫' 'a-z..')"
+  case "$v" in ""|unlimited|none|no|-) echo 0; return ;; esac
+  [[ "$v" =~ ^([0-9]+(\.[0-9]+)?)(m|mb|g|gb|t|tb)?$ ]] || return 1
+  awk -v n="${BASH_REMATCH[1]}" -v u="${BASH_REMATCH[3]}" 'BEGIN{ if(u ~ /^t/) n*=1024; if(u ~ /^m/) n/=1024; x=sprintf("%.4f",n); sub(/\.?0+$/,"",x); print (x==""?0:x) }'
+}
+# ask_gb PROMPT — asked again until it reads as a quota.
+ask_gb(){
+  local a v
+  while :; do
+    a="$(ask "$1" "")"
+    v="$(gb_value "$a")" && { echo "$v"; return; }
+    warn "'$a' is not a quota — e.g. 500 (GB), 500GB or 1.5TB; Enter = unlimited." >&2
+  done
+}
+# set_gb CFG KEY VALUE — a quota typed on the Tune page.
+set_gb(){ local v; if v="$(gb_value "$3")"; then jset "$1" "$2" "$v" float; else warn "'$3' is not a quota (500, 500GB, 1.5TB) — left as it was."; fi; }
 
 # peer_tunnels TRANSPORTS RIP EXCLUDE — for every other tunnel on this server
 # whose transport is in TRANSPORTS (comma-separated) and whose peer is RIP, one
@@ -634,13 +732,15 @@ check_reason(){
   printf '%s' "${r:-unknown error}"
 }
 
-# core_check CFG — have the core validate a config it is about to run. On a
-# refusal: say why, delete the config (nothing was started from it) and fail.
+# core_check NEW [CFG] — have the core validate a config it is about to run,
+# then put it in place as CFG. On a refusal: say why, delete NEW and fail; the
+# config that was there, if any, is untouched and its tunnel keeps running.
 # A core too old to know -check is not held against the config.
 core_check(){
   local out
-  out="$("$BIN" -check -c "$1" 2>&1)" && return 0
-  grep -q 'flag provided but not defined' <<<"$out" && return 0
+  if out="$("$BIN" -check -c "$1" 2>&1)" || grep -q 'flag provided but not defined' <<<"$out"; then
+    [ -z "${2:-}" ] || mv -f "$1" "$2"; return 0
+  fi
   err "Not saved — the core refuses this config: $(check_reason "$out")"
   rm -f "$1"
   return 1
@@ -718,10 +818,11 @@ pick_gre_carrier(){
   case "$c" in 2) echo gre+udp ;; 3) echo tcptun ;; *) echo gre ;; esac
 }
 
-# pick_encryption asks whether the chosen transport should be encrypted. The
+# pick_encryption TRANSPORT [CURRENT] asks (Enter keeps CURRENT) whether the chosen transport should be encrypted. The
 # kernel tunnels carry plain IP and take no layer, so they are not asked.
 pick_encryption(){
-  local tr="$1"
+  local tr="$1" def=1
+  case "$tr:${2:-aead}" in udp:none|icmp:none|tcptun:none) def=2 ;; *:obfs) def=2 ;; *:tls) def=3 ;; *:reality) def=4 ;; *:none) def=5 ;; esac
   # The kernel tunnels (encrypt at the service) take no encryption layer.
   case "$tr" in
     gre|gretap|ipip|sit|l2tp|wireguard) echo none; return ;;
@@ -734,7 +835,7 @@ pick_encryption(){
       echo -e "${C_B}  Encrypt this '$tr' tunnel?${C_N}" >&2
       echo -e "   1) aead   ChaCha20-Poly1305   ${C_G}(encrypted + tamper-proof, Recommended)${C_N}" >&2
       echo    "   2) none   No encryption" >&2
-      local nn; nn=$(ask "Choice [1-2]" "1")
+      local nn; [ "$def" -gt 2 ] && def=1; nn=$(ask "Choice [1-2]" "$def")
       case "$nn" in 2) echo none ;; *) echo aead ;; esac
       return ;;
   esac
@@ -748,7 +849,7 @@ pick_encryption(){
   echo    "   5) none   No encryption layer (lowest overhead)" >&2
   echo -e "  ${C_D}──────────────────────────────────────────────${C_N}" >&2
   echo -e "  ${C_D}Both ends of the tunnel must use the SAME choice.${C_N}" >&2
-  local n; n=$(ask "Choice [1-5]" "1")
+  local n; n=$(ask "Choice [1-5]" "$def")
   case "$n" in 2) echo obfs ;; 3) echo tls ;; 4) echo reality ;; 5) echo none ;; *) echo aead ;; esac
 }
 
@@ -1096,7 +1197,9 @@ socks_summary(){
 write_tunnel_cfg(){
   # Two statements: in one 'local', $name would expand before it is assigned.
   local role="$1" name="$2" tr="$3" enc="$4" carrier="${5:-}"
-  local cfg="$CFG_DIR/$name.json"
+  # Written beside and moved into place once the core accepts it: overwriting a
+  # tunnel with settings it refuses used to delete the working one.
+  local final="$CFG_DIR/$name.json" cfg="$CFG_DIR/.new-$name.json"
   echo
   echo -e "  ${C_D}$tr is a point-to-point tunnel. Give the two servers' real IPs and${C_N}"
   echo -e "  ${C_D}the private addresses to use on the tunnel (any unused /30 works).${C_N}"
@@ -1111,7 +1214,7 @@ write_tunnel_cfg(){
   echo -e "  ${C_D}    ping -c 5 <foreign-ip>     — 100% loss means filtered.${C_N}"
   echo -e "  ${C_D}In that case use ${C_N}mtcp${C_D} instead: the foreign server dials in to Iran.${C_N}"
   local go_on; go_on=$(ask "Continue with $tr? Y/n" "Y")
-  case "$go_on" in n|N) warn "Cancelled."; return ;; esac
+  case "$go_on" in n|N) warn "Cancelled."; return 1 ;; esac
   local lip rip tl trr
   # The two servers reach each other over IPv4, or over IPv6 when IPv4 between
   # them is filtered or unreliable (gre, gretap, ipip, sit and l2tp run over
@@ -1283,10 +1386,10 @@ write_tunnel_cfg(){
   "log_level": "info"
 }
 EOF
-    core_check "$cfg" || return 1
-    info "Saved $cfg"
+    core_check "$cfg" "$final" || return 1
+    info "Saved $final"
     if [ "$tr" = tcptun ]; then
-      echo -e "  ${C_D}The foreign server connects to this one on TCP $(jget "$cfg" carrier_port): allow it inbound in this server's firewall.${C_N}"
+      echo -e "  ${C_D}The foreign server connects to this one on TCP $(jget "$final" carrier_port): allow it inbound in this server's firewall.${C_N}"
     fi
   else
     local target tdef=127.0.0.1
@@ -1309,13 +1412,9 @@ EOF
   "log_level": "info"
 }
 EOF
-    info "Saved $cfg"
+    core_check "$cfg" "$final" || return 1
+    info "Saved $final"
   fi
-  core_check "$cfg" || return 1
-  install_health
-  start_tunnel_unit "$name"
-  # The other end, as one paste: nothing to retype on the other server.
-  show_pair_code "$name" 0
 }
 
 create_tunnel(){
@@ -1324,19 +1423,21 @@ create_tunnel(){
   banner; ui_crumb "Create tunnel" "${role^} (this server is the $([ "$role" = server ] && echo Iran relay || echo foreign end))"; echo
   name=$(ask "Instance name" "main"); name="$(echo "$name" | tr -cd 'A-Za-z0-9_-')"; [ -z "$name" ] && name=main
   if [ -f "$CFG_DIR/$name.json" ]; then local o; o=$(ask "'$name' exists. Overwrite? y/N" "N"); case "$o" in y|Y) :;; *) warn "Cancelled."; return;; esac; fi
+  # Values are allocated without the tunnel this one replaces.
   tr=$(pick_transport)
   [ -z "$tr" ] && { warn "Cancelled."; return; }
   # gre's carrier was chosen with it: inside UDP is still the kernel's gre.
   local carrier=""
+  need_support "$tr" || { warn "Cancelled."; return; }
   case "$tr" in gre+udp) tr=gre; carrier=udp ;; gre) carrier=plain ;; esac
   enc=$(pick_encryption "$tr")
 
   if is_tunnel_transport "$tr"; then
-    write_tunnel_cfg "$role" "$name" "$tr" "$enc" "$carrier"
+    write_tunnel_cfg "$role" "$name" "$tr" "$enc" "$carrier" || return 1
   else
     local dsel dir proxy=0; dsel=$(pick_direction "$tr"); dir="${dsel#proxy-}"; [ "$dsel" != "$dir" ] && proxy=1
     read -r ka kmode kdata kparity <<< "$(pick_preset)"; build_extra "$role" "$tr" "$dir" "$enc"
-    local cfg="$CFG_DIR/$name.json"
+    local final="$CFG_DIR/$name.json" cfg="$CFG_DIR/.new-$name.json"  # see write_tunnel_cfg
     local bproto=tcp; [ "$tr" = kcp ] && bproto=udp
     if [ "$role" = server ]; then
       local bind="" remote="" addrline ports token qtotal qup qdown
@@ -1353,6 +1454,9 @@ create_tunnel(){
       else
         bind=$(ask "Tunnel listen address (host:port)" "0.0.0.0:$(next_free_port 8443 "$bproto" "$name")")
         bind="$(check_bind "$bind")"
+        while ! warn_port_clash "" "$name" "${bind##*:}" "$bproto"; do
+          bind=$(ask "Tunnel listen address (host:port)" "0.0.0.0:$(next_free_port 8443 "$bproto" "$name")"); bind="$(check_bind "$bind")"
+        done
         addrline="\"bind_addr\": \"$bind\","
       fi
       SOCKSJSON=""
@@ -1363,18 +1467,12 @@ create_tunnel(){
       else
         ports=$(ask_ports "$name") || return 1
       fi
-      [ "$dir" = direct ] || warn_port_clash "" "$name" "${bind##*:}" "$bproto"
       token=$(ask "Shared token" "$(gen_token)")
       echo -e "  ${C_D}Traffic quota (optional) — leave blank for unlimited. Once reached, the${C_N}"
       echo -e "  ${C_D}tunnel refuses new connections and drops active ones until you raise it.${C_N}"
-      qtotal=$(ask "  Total quota in GB (up+down combined, e.g. 1000 for 1TB)" "")
-      qup=$(ask "  Upload quota in GB (leave blank if using total)" "")
-      qdown=$(ask "  Download quota in GB (leave blank if using total)" "")
-      # Keep only digits/decimal point so a stray non-numeric answer can never
-      # produce invalid JSON; anything empty or not a plain number becomes 0
-      # (unlimited).
-      sanitize_gb(){ local v; v=$(printf '%s' "$1" | tr -cd '0-9.'); [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] && echo "$v" || echo 0; }
-      qtotal=$(sanitize_gb "$qtotal"); qup=$(sanitize_gb "$qup"); qdown=$(sanitize_gb "$qdown")
+      qtotal=$(ask_gb "  Total quota (up+down together, e.g. 500GB or 1.5TB)")
+      qup=$(ask_gb "  Upload quota (blank if using total)")
+      qdown=$(ask_gb "  Download quota (blank if using total)")
       new_cfg_file "$cfg"
     cat > "$cfg" <<EOF
 {
@@ -1392,11 +1490,11 @@ create_tunnel(){
   "log_level": "info"
 }
 EOF
-      core_check "$cfg" || return 1
-      info "Saved $cfg"
+      core_check "$cfg" "$final" || return 1
+      info "Saved $final"
       if [ "$dir" = direct ]; then server_summary_direct "$remote" "$ports" "$bproto"
       else server_summary "$bind" "$ports"; fi
-      [ -n "$SOCKSJSON" ] && socks_summary "$cfg"
+      [ -n "$SOCKSJSON" ] && socks_summary "$final"
     else
       local remote="" bind="" addrline token target
       [ "$proxy" = 1 ] && info "Proxy mode: the proxy itself is set up on the Iran server; this server only needs the same direction ($dir)."
@@ -1429,8 +1527,8 @@ EOF
   "log_level": "info"
 }
 EOF
-      core_check "$cfg" || return 1
-      info "Saved $cfg"
+      core_check "$cfg" "$final" || return 1
+      info "Saved $final"
       if [ "$dir" = direct ]; then
         echo
         echo -e "  ${C_B}Direct mode:${C_N} the Iran server connects to this one on ${C_Y}${bproto^^} ${bind##*:}${C_N}."
@@ -1462,7 +1560,6 @@ diagnose(){
     -e "s/\[WARN\]/$(printf '%b' "$C_Y")[WARN]$(printf '%b' "$C_N")/" \
     -e "s/\[OK\]/$(printf '%b' "$C_G")[OK]$(printf '%b' "$C_N")/"
   echo
-  read -t 300 -rp "  ▶ press ENTER to continue... " _
 }
 
 # version_note prints a warning when the two ends of a running tunnel run
@@ -1531,8 +1628,28 @@ ui_crumb(){ # ui_crumb A B ... — "Home › A › B", the last one bright
   done
   echo -e "  $out"
 }
+# unit_flapping NAME — the service starts and dies over and over. systemd calls
+# it "activating" or, for the moment each try lives, "active".
+unit_flapping(){
+  local r sub ts now
+  r="$(systemctl show "brokennode@$1" -p NRestarts --value 2>/dev/null)"
+  case "$r" in ''|*[!0-9]*|0|1|2) return 1 ;; esac
+  sub="$(systemctl show "brokennode@$1" -p SubState --value 2>/dev/null)"
+  [ "$sub" = auto-restart ] && return 0
+  ts="$(systemctl show "brokennode@$1" -p ActiveEnterTimestampMonotonic --value 2>/dev/null)"
+  now="$(awk '{printf "%d", $1}' /proc/uptime 2>/dev/null)"
+  case "$ts" in ''|*[!0-9]*) return 1 ;; esac
+  [ $(( ${now:-0} - ts / 1000000 )) -lt 15 ]
+}
+# fail_reason NAME — the core's own last word on why it stopped.
+fail_reason(){
+  journalctl -u "brokennode@$1" -n 60 --no-pager -o cat 2>/dev/null \
+    | sed -n 's/.*config error: //p; s/.*fatal: //p; s/^read config: /cannot read the config: /p; s/^parse config: /the config is not valid JSON: /p' | tail -n 1 | cut -c1-160
+}
 # ui_pause — hold what an action printed until Enter (the page redraws after).
-ui_pause(){ read -t 120 -rp "  ▶ press ENTER to go back to the tunnel... " _ 2>/dev/null || true; }
+# The prompt is printed apart from read: read writes it to stderr, and with
+# that silenced the page looked frozen for two minutes.
+ui_pause(){ printf '  ▶ press ENTER to go back to the tunnel... '; read -t 120 -r _ 2>/dev/null || true; echo; }
 ui_section(){ echo -e "  ${C_B}${C_BOLD}$1${C_N}"; }
 # ui_item NUM LABEL [HINT] — one menu line; the label column is fixed.
 ui_item(){ printf "    ${C_Y}${C_BOLD}%-3s${C_N} %-24s ${C_D}%b${C_N}\n" "$1" "$2" "${3:-}"; }
@@ -1626,14 +1743,17 @@ PYEOF
 # (coloured, with how long) and loads LV. "running" is a live service whose
 # core reports no link count (kernel tunnels): the kernel is the data plane.
 tunnel_state(){
-  local n="$1" unit="brokennode@$1" act en now; now=$(date +%s)
+  local n="$1" unit="brokennode@$1" act en now; now=$(date +%s); TS_WHY=""
   act="$(systemctl is-active "$unit" 2>/dev/null)"
   en=0; systemctl is-enabled "$unit" >/dev/null 2>&1 && en=1
   live_load "$n"
+  if [ "$en" = 1 ] && unit_flapping "$n"; then
+    TS=failed; TS_WHY="$(fail_reason "$n")"; TS_TXT="${C_R}● FAILED${C_N}"; return
+  fi
   case "$act" in
     active) : ;;
     activating|reloading) TS=starting; TS_TXT="${C_Y}◐ starting${C_N}"; return ;;
-    *) if [ "$en" = 1 ]; then TS=failed; TS_TXT="${C_R}● FAILED${C_N}"
+    *) if [ "$en" = 1 ]; then TS=failed; TS_WHY="$(fail_reason "$n")"; TS_TXT="${C_R}● FAILED${C_N}"
        else TS=stopped; TS_TXT="${C_D}○ stopped${C_N}"; fi; return ;;
   esac
   if [ "${#LV[@]}" -eq 0 ]; then TS=running; TS_TXT="${C_G}● running${C_N}"; return; fi
@@ -1732,7 +1852,7 @@ list_tunnels(){
     # Why a tunnel is not well, under its row.
     case "$TS" in
       down)   echo -e "         ${C_R}└ no link to the other server ($peer) — open it, then 18) Diagnose${C_N}" ;;
-      failed) echo -e "         ${C_R}└ the service keeps failing — open it, then 4) Live logs${C_N}" ;;
+      failed) echo -e "         ${C_R}└ ${TS_WHY:-the service keeps failing — open it, then 4) Logs}${C_N}" ;;
     esac
     if [ "${#LV[@]}" -gt 0 ]; then
       local pf; pf=$(lvn ports_failed)
@@ -1847,6 +1967,7 @@ tunnel_card(){
   local pl="peer"; [ "$how" = listen ] && pl="listens"
   echo -e "  $bar $(ui_pad "$pl" 10)${C_W}$peer${C_N}   $vtxt"
   if [ "${#LV[@]}" -eq 0 ]; then
+    [ -n "${TS_WHY:-}" ] && echo -e "  $bar ${C_R}${TS_WHY}${C_N}"
     echo -e "  $bar ${C_D}no live numbers: the tunnel is not running (or its core predates them)${C_N}"
     echo -e "  $bar $(ui_pad ports 10)${C_W}$ports${C_N}"
     echo -e "  ${C_D}└$(printf '%*s' 70 '' | sed 's/ /─/g')${C_N}"
@@ -1971,6 +2092,13 @@ stats_page(){
 # users get, so running it on each transport shows which one suits this path.
 # Every result is kept in $CFG_DIR/.speedtests, and the last ones are listed
 # side by side for comparison.
+# link_peer NAME — the other server's address as the tunnel's log has it: an
+# end the other one dials into has no address of it in its config.
+link_peer(){
+  journalctl -u "brokennode@$1" -n 4000 -o cat --no-pager 2>/dev/null |
+    sed -n 's/.*Connected  \([^ ]*\):[0-9]\{1,5\} .*/\1/p' | tail -n 1 | tr -d '[]'
+}
+
 speed_test(){
   local n="$1" cfg="$CFG_DIR/$1.json" histf="$CFG_DIR/.speedtests"
   local tr role; tr="$(jget "$cfg" transport)"; role="$(jget "$cfg" mode)"
@@ -2001,6 +2129,7 @@ speed_test(){
   echo -e "  ${C_B}${C_BOLD}1  THE PATH${C_N} ${C_D}(between the two servers' real addresses, outside the tunnel)${C_N}"
   local peer; peer="$(jget "$cfg" remote_ip)"
   [ -z "$peer" ] && { peer="$(jget "$cfg" remote_addr)"; peer="${peer%:*}"; peer="${peer#[}"; peer="${peer%]}"; }
+  [ -z "$peer" ] && peer="$(link_peer "$n")"
   local pavg="" ploss=""
   if [ -n "$peer" ] && command -v ping >/dev/null 2>&1; then
     local pres; pres="$(ping -c 20 -i 0.2 -w 8 "$peer" 2>/dev/null | tail -2)"
@@ -2168,7 +2297,7 @@ doctor(){
   else warnln "Congestion control: ${cc:-unknown} — run 'sudo bash $SELF tune' for BBR"; warns=$((warns+1)); fi
   # qdisc
   local qd; qd="$(sysctl -n net.core.default_qdisc 2>/dev/null)"
-  [ "$qd" = fq ] && okln "Queue discipline: fq" || { warnln "Queue discipline: ${qd:-unknown} (fq recommended)"; warns=$((warns+1)); }
+  { [ "$qd" = fq ] || [ "$qd" = cake ] || { [ "$qd" = fq_codel ] && [ "$(sysctl -n net.ipv4.tcp_notsent_lowat 2>/dev/null)" = 16384 ]; }; } && okln "Queue discipline: $qd" || { warnln "Queue discipline: ${qd:-unknown} (fq recommended)"; warns=$((warns+1)); }
 
   # Public IP
   local ip; ip="$(curl -s --max-time 6 https://api.ipify.org 2>/dev/null)"
@@ -2458,13 +2587,21 @@ service_check(){
   local n="$1"
   systemctl restart "brokennode@$n" >/dev/null 2>&1
   sleep 2
-  if [ "$(systemctl is-active "brokennode@$n" 2>/dev/null)" = active ]; then
+  local r; r="$(systemctl show "brokennode@$n" -p NRestarts --value 2>/dev/null)"
+  if [ "$(systemctl is-active "brokennode@$n" 2>/dev/null)" = active ] && [ "${r:-0}" = 0 ]; then
     info "'$n' is ${C_G}running${C_N}."
     return 0
   fi
   err "'$n' did not start. Recent log:"
   journalctl -u "brokennode@$n" -n 12 --no-pager 2>/dev/null | sed 's/^/    /'
   return 1
+}
+
+# other_end NAME — after a change both ends must share: the code that makes it
+# on the other server.
+other_end(){
+  warn "The other server needs the same change, or the two will not connect. Paste its code there:"
+  show_pair_code "$1" 0
 }
 
 # change_transport swaps a tunnel's transport in place, keeping token, ports and
@@ -2486,6 +2623,7 @@ change_transport(){
   echo; echo -e "${C_B}  Change transport for '$n'${C_N}  ${C_D}(current: $cur, encryption: $curenc)${C_N}"
   local new; new=$(pick_transport)
   [ -z "$new" ] && { warn "cancelled"; return; }
+  [ "$new" = "$cur" ] || need_support "$new" || { warn "cancelled — nothing changed"; return; }
   # gre comes with its carrier: plain, or inside UDP (fou_port).
   local wantfou="" curfou; curfou="$(jget "$cfg" fou_port)"; [ "$curfou" = 0 ] && curfou=""
   case "$new" in gre+udp) new=gre; wantfou=1 ;; gre) wantfou=0 ;; esac
@@ -2496,9 +2634,9 @@ change_transport(){
   if [ "$curfam" != "$newfam" ]; then
     err "'$cur' and '$new' are configured differently ($curfam vs $newfam) — they cannot be swapped in place."
     warn "Create a new tunnel with '$new' instead, then delete '$n'."
-    read -t 30 -rp "  ▶ press ENTER to continue... " _; return
+  return
   fi
-  local newenc; newenc=$(pick_encryption "$new")
+  local newenc; newenc=$(pick_encryption "$new" "$curenc")
   local foumove=0
   { [ "$wantfou" = 1 ] && [ -z "$curfou" ]; } || { [ "$wantfou" = 0 ] && [ -n "$curfou" ]; } && foumove=1
   if [ "$new" = "$cur" ] && [ "$newenc" = "$curenc" ] && [ "$foumove" = 0 ]; then info "already $cur/$curenc — nothing to do"; return; fi
@@ -2536,24 +2674,24 @@ change_transport(){
   fi
   case "$new" in gre|gretap|ipip|sit) : ;; *) jset "$cfg" fou_port "" del; curfou="" ;; esac
   case "$new" in gre|gretap) : ;; *) jset "$cfg" gre_key "" del ;; esac
+  [ "$new" != "$cur" ] && is_tunnel_transport "$new" && alloc_for "$cfg" "$n"
   # tcptun's packets ride a TCP stream and default to an MTU of 8000; a
   # kernel tunnel or udp needs one that fits the path. An MTU set for one
   # is wrong for the other: back to automatic.
   if [ "$new" != "$cur" ] && { [ "$new" = tcptun ] || [ "$cur" = tcptun ]; }; then
     jset "$cfg" mtu 0 int
   fi
-  cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+  cfg_commit "$cfg" || {  return; }
   info "transport: $cur/$curenc -> $new/$newenc"
   if tunnel_listens "$cfg" && is_udp_transport "$new" && ! is_udp_transport "$cur"; then
     local port; port="$(jget "$cfg" bind_addr)"; port="${port##*:}"
     warn "$new runs over UDP: this server's firewall must allow ${C_Y}UDP $port${C_N} (TCP alone is not enough)."
     warn "e.g.  ufw allow $port/udp   or   iptables -I INPUT -p udp --dport $port -j ACCEPT"
   fi
-  warn "Do the SAME on the other server: '$new' with encryption '$newenc', or they will not connect."
-  [ -n "$curfou" ] && warn "This tunnel travels inside UDP port $curfou (fou_port): the other server needs the same, and UDP $curfou open."
-  [ "$new" = tcptun ] && warn "tcptun: the foreign server connects to the Iran server on TCP $(jget "$cfg" carrier_port || true) (6262 if empty): set the same carrier_port on both (Tune) and allow it inbound on the Iran server."
+  [ -n "$curfou" ] && warn "This tunnel travels inside UDP port $curfou: allow it inbound on both servers."
+  [ "$new" = tcptun ] && warn "tcptun: the foreign server connects to the Iran server on TCP $(jget "$cfg" carrier_port): allow it inbound there."
   service_check "$n"
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
+  other_end "$n"
 }
 
 # enc_switch CFG FROM TO — move a config from one encryption layer to another:
@@ -2615,7 +2753,7 @@ edit_security(){
   echo -e "  ${C_D}──────────────────────────────────────────────${C_N}"
   if [ "$fam" = stream ] || [ "$tr" = udp ] || [ "$tr" = icmp ] || [ "$tr" = tcptun ]; then
     if yes_no "Change the encryption layer (now $enc)? y/N" n; then
-      local newenc; newenc=$(pick_encryption "$tr")
+      local newenc; newenc=$(pick_encryption "$tr" "$enc")
       jset "$work" encryption "$newenc"
       enc_switch "$work" "$enc" "$newenc"
       enc="$newenc"
@@ -2650,10 +2788,9 @@ edit_security(){
     esac
     toggle "$work" pad "  Padding (pad; must match the other end)?" "$(onoff "$work" pad)"
   fi
-  tune_apply "$n" "$cfg" "$work" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+  tune_apply "$n" "$cfg" "$work" || {  return; }
   info "saved, '$n' restarted"
-  warn "Make the SAME change on the other server (encryption, token, reality site, padding), or they will not connect."
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
+  other_end "$n"
 }
 
 # change_relay_ip updates the IP this end dials, keeping the port: the Iran
@@ -2673,16 +2810,16 @@ change_relay_ip(){
     $isfam "$newip" || { err "'$newip' is not an address of the same family as local_ip ($(jget "$cfg" local_ip))."; return; }
     cfg_begin "$cfg" || return 1
     jset "$cfg" remote_ip "$newip"
-    cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+    cfg_commit "$cfg" || {  return; }
     info "remote_ip: $cur -> $newip"
     warn "On the other server, set local_ip to $newip too (11 Tune settings)."
     service_check "$n"
-    read -t 30 -rp "  ▶ press ENTER to continue... " _; return
+  return
   fi
   if tunnel_listens "$cfg"; then
     warn "'$n' LISTENS for the other end in this direction, so it has no peer IP to change."
     warn "Change its listen address with 'Tune settings' instead."
-    read -t 30 -rp "  ▶ press ENTER to continue... " _; return
+  return
   fi
   local what="relay"; [ "$(jget "$cfg" mode)" = server ] && what="foreign server"
   local cur port newip; cur="$(jget "$cfg" remote_addr)"; port="${cur##*:}"
@@ -2693,11 +2830,10 @@ change_relay_ip(){
   is_ipv4 "$newip" || is_ipv6 "$newip" || { err "'$newip' is not an IPv4 or IPv6 address."; return; }
   cfg_begin "$cfg" || return 1
   jset "$cfg" remote_addr "$(hostport "$newip" "$port")"
-  cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+  cfg_commit "$cfg" || {  return; }
   info "$what: $cur -> $(hostport "$newip" "$port")"
   systemctl restart "brokennode@$n" >/dev/null 2>&1
   info "restarted '$n'"
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
 }
 
 # direction_label CFG — reverse, direct, or "proxy (reverse)" / "proxy (direct)"
@@ -2719,13 +2855,13 @@ change_direction(){
   local tr mode cur new; tr="$(jget "$cfg" transport)"; mode="$(jget "$cfg" mode)"
   if [ "$(transport_family "$tr")" != stream ]; then
     warn "$tr has no direction: both ends send to each other, so it already works either way."
-    read -t 30 -rp "  ▶ press ENTER to continue... " _; return
+  return
   fi
   cur="$(tunnel_direction "$cfg")"
   local hadproxy=0 before; [ -n "$(jget "$cfg" socks)" ] && hadproxy=1
   before="$(direction_label "$cfg")"
   echo; echo -e "${C_B}  Direction of '$n'${C_N}  ${C_D}(now: $before)${C_N}"
-  local dsel proxy=0; dsel=$(pick_direction "$tr"); new="${dsel#proxy-}"; [ "$dsel" != "$new" ] && proxy=1
+  local dsel proxy=0; dsel=$(pick_direction "$tr" "$([ "$hadproxy" = 1 ] && echo proxy-)$cur"); new="${dsel#proxy-}"; [ "$dsel" != "$new" ] && proxy=1
   if [ "$new" = "$cur" ] && [ "$proxy" = 0 ] && { [ "$hadproxy" = 0 ] || [ "$mode" = client ]; }; then
     info "already $cur — nothing to do"; return
   fi
@@ -2778,7 +2914,7 @@ change_direction(){
   elif [ "$proxy" = 1 ]; then
     info "The proxy itself is set up on the Iran server; this server only needs the same direction ($new)."
   fi
-  cfg_commit "$cfg" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+  cfg_commit "$cfg" || {  return; }
   info "direction: $before -> $(direction_label "$cfg")"
   # The certificate belongs to the end that LISTENS, and the flip moves that
   # role. Self-signed carries over by itself (either tls flag works on either
@@ -2787,10 +2923,9 @@ change_direction(){
     warn "This tunnel uses tls with a real certificate, and the flip moved the listening role to the other end."
     warn "That end now needs the certificate (tls_cert/tls_key, or Let's Encrypt on :443) — or switch both ends to self-signed."
   fi
-  [ "$new" != "$cur" ] && warn "Switch the OTHER server to ${C_Y}$new${C_N} too, or the two will not connect."
   [ "$mode" = server ] && socks_summary "$cfg"
   service_check "$n"
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
+  [ "$new" != "$cur" ] && other_end "$n"
 }
 
 # tunnel_summary CFG — "direction<TAB>listens(1|0)<TAB>address<TAB>ports" in one
@@ -2834,21 +2969,23 @@ apply_preset(){
   local tr; tr="$(jget "$cfg" transport)"
   if [ "$(transport_family "$tr")" != stream ]; then
     warn "'$tr' is a point-to-point tunnel — it has no preset-tunable settings (try 'Tune settings' for its MTU)."
-    read -t 30 -rp "  ▶ press ENTER to continue... " _; return
+  return
   fi
   echo; echo -e "${C_B}  Apply a preset to '$n'${C_N}  ${C_D}($tr) — sets keepalive and the kcp profile${C_N}"
   local ka kmode kdata kparity choice
   choice="$(pick_preset cancel)"
   if [ -z "$choice" ]; then info "cancelled — nothing changed"; return; fi
   read -r ka kmode kdata kparity <<< "$choice"
+  cfg_begin "$cfg" || return 1
   jset "$cfg" keepalive "$ka" int
+  # The core also reads kcp_mode "gaming" on the TCP transports (short
+  # buffers); the FEC shards mean something to kcp alone.
   jset "$cfg" kcp_mode "$kmode"
-  jset "$cfg" kcp_data "$kdata" int
-  jset "$cfg" kcp_parity "$kparity" int
-  info "preset applied: keepalive=$ka kcp_mode=$kmode kcp_data=$kdata kcp_parity=$kparity"
+  if [ "$tr" = kcp ]; then jset "$cfg" kcp_data "$kdata" int; jset "$cfg" kcp_parity "$kparity" int; fi
+  cfg_commit "$cfg" || return
+  info "preset applied: keepalive=$ka mode=$kmode$([ "$tr" = kcp ] && echo " kcp_data=$kdata kcp_parity=$kparity")"
   [ "$tr" = kcp ] && warn "kcp settings must MATCH on both ends — apply the same preset there."
   service_check "$n"
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
 }
 
 # ports_set CFG SPEC... writes the config's "ports" array from the given specs
@@ -2861,7 +2998,12 @@ import json,sys
 f=sys.argv[1]; specs=sys.argv[2:]
 d=json.load(open(f))
 d["ports"]=specs
-json.dump(d,open(f,"w"),indent=2); open(f,"a").write("\n")
+t=f+".tmp"
+import os
+fd=os.open(t,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+with os.fdopen(fd,"w") as o:
+    json.dump(d,o,indent=2); o.write("\n")
+os.replace(t,f)
 PYEOF
 }
 
@@ -2995,7 +3137,7 @@ PYEOF
 # it replaces LIVE and the tunnel restarts, otherwise LIVE is left untouched.
 tune_apply(){
   local n="$1" live="$2" work="$3" out
-  if cmp -s "$live" "$work"; then info "no changes"; return 1; fi
+  if python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))!=json.load(open(sys.argv[2])))' "$live" "$work" 2>/dev/null; then info "no changes"; return 1; fi
   out="$("$BIN" -check -c "$work" 2>&1)" || {
     if ! grep -q 'flag provided but not defined' <<<"$out"; then
       err "Not applied — the core refuses the change: $(check_reason "$out")"
@@ -3014,7 +3156,7 @@ tune_tunnel(){
   echo; echo -e "${C_B}  Tune '$n'${C_N}  ${C_D}($mode/$tr) — blank keeps the current value${C_N}"
   echo -e "  ${C_D}──────────────────────────────────────────────${C_N}"
 
-  local v cur
+  local v cur fecwas; fecwas="$(jget "$cfg" kcp_data)/$(jget "$cfg" kcp_parity)"
   local fam; fam=$(transport_family "$tr")
   # Every edit goes to a working COPY, not the live config. Only at the very
   # end, if the core accepts it, does it replace the live config. So an input
@@ -3082,10 +3224,9 @@ tune_tunnel(){
     fi
     cur="$(jget "$cfg" log_level)"
     v=$(ask "  log_level (info/debug/error) [$cur]" ""); [ -n "$v" ] && jset "$work" log_level "$v"
-    tune_apply "$n" "$cfg" "$work" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+    tune_apply "$n" "$cfg" "$work" || {  return; }
     info "settings saved, '$n' restarted"
     warn "mtu should match on both ends."
-    read -t 30 -rp "  ▶ press ENTER to continue... " _
     return
   fi
 
@@ -3180,11 +3321,11 @@ tune_tunnel(){
   fi
   if [ "$mode" = server ]; then
     cur="$(jget "$cfg" quota_total_gb)"
-    v=$(ask "  quota_total_gb (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && jset "$work" quota_total_gb "$v" float
+    v=$(ask "  quota_total_gb (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && set_gb "$work" quota_total_gb "$v"
     cur="$(jget "$cfg" quota_up_gb)"
-    v=$(ask "  quota_up_gb   (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && jset "$work" quota_up_gb "$v" float
+    v=$(ask "  quota_up_gb   (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && set_gb "$work" quota_up_gb "$v"
     cur="$(jget "$cfg" quota_down_gb)"
-    v=$(ask "  quota_down_gb (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && jset "$work" quota_down_gb "$v" float
+    v=$(ask "  quota_down_gb (0 = unlimited) [${cur:-0}]" ""); [ -n "$v" ] && set_gb "$work" quota_down_gb "$v"
   else
     cur="$(jget "$cfg" target_host)"
     v=$(ask "  target_host (where traffic is delivered locally) [$cur]" ""); [ -n "$v" ] && jset "$work" target_host "$v"
@@ -3193,10 +3334,9 @@ tune_tunnel(){
   cur="$(jget "$cfg" log_level)"
   v=$(ask "  log_level (info/debug/error) [$cur]" ""); [ -n "$v" ] && jset "$work" log_level "$v"
 
-  tune_apply "$n" "$cfg" "$work" || { read -t 30 -rp "  ▶ press ENTER to continue... " _; return; }
+  tune_apply "$n" "$cfg" "$work" || {  return; }
   info "settings saved, '$n' restarted"
-  warn "Transport-level settings (kcp_*, links, smux_*) must MATCH on both sides."
-  read -t 30 -rp "  ▶ press ENTER to continue... " _
+  [ "$tr" = kcp ] && [ "$fecwas" != "$(jget "$cfg" kcp_data)/$(jget "$cfg" kcp_parity)" ] && warn "kcp_data and kcp_parity must be the same on the other server."
 }
 
 # delete_all_tunnels removes every configured tunnel in one step.
@@ -3212,6 +3352,7 @@ delete_all_tunnels(){
   for n in "${names[@]}"; do
     systemctl disable --now "brokennode@$n" >/dev/null 2>&1
     rm -f "$CFG_DIR/$n.json"
+    heal_forget "$n"
     echo "  removed $n"
   done
   "$BIN" cleanup 2>/dev/null | sed 's/^/  /'   # NAT rules a stop failed to remove
@@ -3248,10 +3389,12 @@ manage_tunnels(){
     if [ "${#TUNNELS[@]}" -eq 0 ]; then read -t 30 -rp "  ▶ press ENTER to continue... " _; return; fi
     echo -e "  ${C_Y}${C_BOLD}1-${#TUNNELS[@]}${C_N} open a tunnel    ${C_Y}${C_BOLD}D${C_N} delete all    ${C_Y}${C_BOLD}Enter${C_N} back"
     echo
-    local sel; sel=$(ask "Tunnel" ""); [ -z "$sel" ] && return
+    local sel; sel=$(ask "Tunnel" ""); { [ -z "$sel" ] || [ "$sel" = 0 ]; } && return
+    # Its name works too.
+    local ti; for ti in "${!TUNNELS[@]}"; do [ "${TUNNELS[$ti]}" = "$sel" ] && [[ ! "$sel" =~ ^[0-9]+$ ]] && sel=$((ti+1)); done
     case "$sel" in
       d|D) delete_all_tunnels; continue;;
-      *[!0-9]*) err "Enter a number, or D to delete all."; sleep 1; continue;;
+      *[!0-9]*) err "Enter a number or a name from the list, or D to delete all."; sleep 1; continue;;
     esac
     if [ "$sel" -lt 1 ] || [ "$sel" -gt "${#TUNNELS[@]}" ]; then err "Out of range."; sleep 1; continue; fi
     local n="${TUNNELS[$((sel-1))]}"
@@ -3277,6 +3420,7 @@ manage_tunnels(){
            if [ "$c" = yes ]; then
              systemctl disable --now "brokennode@$n" >/dev/null 2>&1
              rm -f "$CFG_DIR/$n.json" "$CFG_DIR/.undo-$n.json" "/var/lib/brokennode/$n.stats" "/run/brokennode/$n".*
+             heal_forget "$n"
              # A NAT rule the stop failed to remove would keep sending the
              # port to this deleted tunnel; sweep whatever is left.
              "$BIN" cleanup 2>/dev/null | sed 's/^/  /'
@@ -3291,7 +3435,7 @@ manage_tunnels(){
         14) edit_security "$n"; ui_pause;;
         15) speed_test "$n"; read -t 120 -rp "  ▶ press ENTER to continue... " _;;
         16) apply_preset "$n"; ui_pause;;
-        17) manage_ports "$n"; ui_pause;;
+        17) manage_ports "$n";;
         18) diagnose "$n"; ui_pause;;
         19) SHARE_PUB=""; show_pair_code "$n" 1; read -rp "  ▶ press ENTER to continue... " _;;
         __eof__) return;;
@@ -4882,7 +5026,19 @@ remove_command(){
   return 0
 }
 
-sweep_temp(){ rm -f "$CFG_DIR"/.tune-*.json "$CFG_DIR"/.undo-*.json "$CFG_DIR"/.pair-*.json "$CFG_DIR"/.check-*.json 2>/dev/null; rm -rf "$CFG_DIR"/.import.* 2>/dev/null; }
+# recover_edits — an edit that a kill or a power cut stopped half way left the
+# copy it started from beside the config: put it back if the config is broken.
+recover_edits(){
+  local u c
+  for u in "$CFG_DIR"/.undo-*.json; do
+    [ -s "$u" ] || continue
+    c="$CFG_DIR/${u##*/.undo-}"
+    if ! "$BIN" -check -c "$c" >/dev/null 2>&1 && "$BIN" -check -c "$u" >/dev/null 2>&1; then
+      mv -f "$u" "$c"; warn "An unfinished edit of '$(basename "$c" .json)' was undone."
+    fi
+  done
+}
+sweep_temp(){ recover_edits; rm -f "$CFG_DIR"/.new-*.json "$CFG_DIR"/.tune-*.json "$CFG_DIR"/.undo-*.json "$CFG_DIR"/.pair-*.json "$CFG_DIR"/.check-*.json 2>/dev/null; rm -rf "$CFG_DIR"/.import.* 2>/dev/null; }
 
 # remove_node_sync — the link between the two servers (node sync, 2.8.24-2.8.25
 # and 2.8.27-2.8.35) and its API are gone: on a server that had them, stop and
@@ -4945,6 +5101,155 @@ lab_page(){
 }
 
 # log_pager — long output page by page when it is longer than the screen.
+# ---------------------------------------------------------------- self-healing
+# The engine lives in the core, inside each tunnel's own process; these pages
+# only run `brokennode heal`. Nothing here restarts a tunnel.
+HEAL_LIB=/var/lib/brokennode/heal
+# heal_forget NAME — a deleted tunnel takes its settings and history along, so
+# that a new one of the same name does not start with them.
+heal_forget(){ [ -n "$1" ] || return 0; rm -f "$CFG_DIR/heal/$1.json" "$CFG_DIR/$1.json.before-heal"; rm -rf "${HEAL_LIB:?}/$1"; }
+# heal_part NAME HEADING... — only these parts of the tunnel's page.
+heal_part(){
+  local n="$1" out; shift
+  if ! out="$("$BIN" heal status "$n" 2>&1)"; then printf '%s\n' "$out" | sed 's/^/  /'; return; fi
+  printf '%s\n' "$out" | awk -v want="$(IFS='|'; echo "$*")" '
+    /^[A-Z]/ { on = 0; k = split(want, w, "|"); for (i = 1; i <= k; i++) if (index($0, w[i]) == 1) on = 1 }
+    on' | sed 's/^/  /'
+}
+heal_run(){ echo; "$BIN" heal "$@" 2>&1 | sed 's/^/  /'; }
+heal_wait(){ read -t 600 -rp "  ▶ press ENTER to continue... " _ 2>/dev/null || true; }
+heal_mode_page(){
+  local n="$1" m
+  echo
+  ui_item 1 "Off" "nothing is measured or changed"
+  ui_item 2 "Monitor only" "measures and explains, never changes anything"
+  ui_item 3 "Recommendation" "also tests packet sizes and says what would help"
+  ui_item 4 "Manual" "as 3, and applies when you ask (verified, undone if it does not help)"
+  ui_item 5 "Safe auto" "applies by itself what is safe for connected users"
+  echo
+  case "$(menu_ask 'Mode (empty=keep)')" in
+    1) m=off;; 2) m=monitor;; 3) m=recommend;; 4) m=manual;; 5) m=auto;; *) return;;
+  esac
+  heal_run mode "$n" "$m"; heal_wait
+}
+heal_limits_page(){
+  local n="$1" k v
+  echo
+  ui_item 1 "Interval" "seconds between measurements (5-300, default 10)"
+  ui_item 2 "Changes per day" "default 6"
+  ui_item 3 "Undone changes per day" "after this many, automatic changes pause (default 2)"
+  ui_item 4 "Cooldown" "minutes between two changes (default 10)"
+  ui_item 5 "Traffic budget" "KB per hour for packet-size tests (default 1024)"
+  ui_item 6 "Packet size changes" "true or false"
+  ui_item 7 "Repairs" "true or false: put back this tunnel's own missing route, device or rules"
+  echo
+  case "$(menu_ask 'Which (empty=back)')" in
+    1) k=interval;; 2) k=max_changes_day;; 3) k=max_rollbacks_day;; 4) k=cooldown_min;;
+    5) k=probe_kb_hour;; 6) k=allow_mtu;; 7) k=allow_repair;; *) return;;
+  esac
+  v="$(menu_ask 'New value (empty=keep)')"
+  case "$v" in ''|__eof__) return;; esac
+  heal_run set "$n" "$k" "$v"; heal_wait
+}
+heal_report(){
+  local n="$1" d t; d="/root"; [ -w "$d" ] || d="$PWD"; t="$d/brokennode-heal-$n-$(date +%Y%m%d-%H%M%S)"
+  if (umask 077; "$BIN" heal report "$n" >"$t.txt" && "$BIN" heal report "$n" --json >"$t.json"); then
+    info "saved: $t.txt"; info "saved: $t.json"
+    echo -e "  ${C_D}No token, key or user traffic is in them; the servers' addresses are.${C_N}"
+  else cat "$t.txt" 2>/dev/null; rm -f "$t.txt" "$t.json"; fi
+}
+heal_tunnel(){
+  local n="$1" c
+  while true; do
+    banner; ui_crumb "Self-Healing Network" "$n"; echo
+    heal_part "$n" SELF-HEALING FINDINGS
+    ui_section "WATCH"
+    ui_item 1 "Dashboard" "everything that is measured"
+    ui_item 2 "Path and tunnel quality" "ping, jitter and loss, inside and outside the tunnel"
+    ui_item 3 "Transport" "links, retransmissions, traffic"
+    ui_item 4 "This server" "CPU, memory, tables, drops; what the engine itself uses"
+    ui_item 5 "Problems and advice" "what is wrong, why, and what would help"
+    echo; ui_section "TEST"
+    ui_item 6 "Packet size (MTU)" "the largest packet that crosses, to the byte"
+    ui_item 7 "TCP, UDP and ping" "the speed test, through the tunnel"
+    echo; ui_section "CHANGE"
+    ui_item 8 "Mode" "off, monitor, recommendation, manual, safe auto"
+    ui_item 9 "Apply the advice" "checked for some minutes, undone if it does not help"
+    ui_item 10 "Keep the verified value" "write it into the tunnel's config"
+    ui_item 11 "Roll back" "to the config's values"
+    ui_item 12 "Difference" "what is in force and not in the config"
+    echo; ui_section "HISTORY & SETTINGS"
+    ui_item 13 "History" "changes, repairs and results"
+    ui_item 14 "Interval and limits"
+    ui_item 15 "Save a report" "text and JSON"
+    ui_item 16 "Forget what was learned"
+    ui_item 17 "Lift an automatic halt" "after a rollback that failed"
+    ui_item 0 "Back"
+    echo
+    c="$(menu_ask 'Choice')"
+    case "$c" in
+      1) heal_run status "$n"; heal_wait;;
+      2) echo; heal_part "$n" "THROUGH THE TUNNEL" "BETWEEN THE SERVERS"; heal_wait;;
+      3) echo; heal_part "$n" TRANSPORT "PACKET SIZE"; heal_wait;;
+      4) echo; heal_part "$n" "THIS SERVER" FINDINGS; heal_wait;;
+      5) echo; heal_part "$n" FINDINGS; heal_wait;;
+      6) heal_run test "$n"; heal_wait;;
+      7) speed_test "$n"; heal_wait;;
+      8) heal_mode_page "$n";;
+      9) heal_run apply "$n"; heal_wait;;
+      10) heal_run apply "$n" --save; heal_wait;;
+      11) heal_run rollback "$n"; heal_wait;;
+      12) heal_run diff "$n"; heal_wait;;
+      13) echo; "$BIN" heal history "$n" 2>&1 | log_pager; heal_wait;;
+      14) heal_limits_page "$n";;
+      15) echo; heal_report "$n"; heal_wait;;
+      16) if [ "$(ask "Forget the baseline and results of '$n'? yes/no" no)" = yes ]; then heal_run reset "$n"; heal_wait; fi;;
+      17) heal_run resume "$n"; heal_wait;;
+      0|''|__eof__) return;;
+      *) warn "not an option"; sleep 1;;
+    esac
+  done
+}
+heal_menu(){
+  need_root
+  # Captured first: "heal" without a command exits 2, which pipefail would
+  # take for a core that does not have it.
+  local h; h="$("$BIN" heal 2>&1)"
+  if [[ "$h" != *"brokennode heal COMMAND"* ]]; then
+    banner; ui_crumb "Self-Healing Network"
+    warn "This core is older than the manager — update it (main menu → Update) to use this page."
+    heal_wait; return
+  fi
+  local names i f sel
+  while true; do
+    banner; ui_crumb "Self-Healing Network"; echo
+    echo -e "  ${C_D}Watches each tunnel, explains what is wrong and, if you allow it, corrects packet${C_N}"
+    echo -e "  ${C_D}sizes and puts back missing rules. Off until you turn it on, per tunnel.${C_N}"
+    echo
+    names=(); for f in "$CFG_DIR"/*.json; do [ -e "$f" ] && names+=("$(basename "$f" .json)"); done
+    "$BIN" heal status 2>&1 | sed 's/^/     /'
+    echo
+    for i in "${!names[@]}"; do ui_item "$((i+1))" "${names[$i]}"; done
+    [ "${#names[@]}" -gt 0 ] && ui_item A "Same mode for every tunnel"
+    ui_item S "${C_R}EMERGENCY STOP${C_N}" "        no test and no change on any tunnel; the tunnels run on"
+    ui_item R "Lift the emergency stop"
+    ui_item 0 "Back"
+    echo
+    sel="$(menu_ask 'Tunnel or letter')"
+    case "$sel" in
+      0|''|__eof__) return;;
+      s|S) heal_run stop; heal_wait;;
+      r|R) heal_run resume; heal_wait;;
+      a|A) [ "${#names[@]}" -gt 0 ] || continue
+           local m; m="$(menu_ask 'off, monitor, recommend, manual or auto (empty=back)')"
+           case "$m" in off|monitor|recommend|manual|auto) echo; for f in "${names[@]}"; do echo "  $f: $("$BIN" heal mode "$f" "$m" 2>&1)"; done; heal_wait;;
+             ''|__eof__) ;; *) warn "not a mode"; sleep 1;; esac;;
+      *[!0-9]*) for i in "${names[@]}"; do [ "$i" = "$sel" ] && { heal_tunnel "$i"; continue 2; }; done; warn "not in the list"; sleep 1;;
+      *) if [ "$((10#$sel))" -ge 1 ] && [ "$((10#$sel))" -le "${#names[@]}" ]; then heal_tunnel "${names[$((10#$sel-1))]}"; else warn "not in the list"; sleep 1; fi;;
+    esac
+  done
+}
+
 log_pager(){ if [ -t 1 ] && command -v less >/dev/null 2>&1; then less -R -F -X; else cat; fi; }
 
 main_menu(){
@@ -4968,6 +5273,7 @@ main_menu(){
     ui_section TOOLS
     ui_item 4 "Health check" "BBR, ports, path MTU, versions, running cores"
     ui_item 6 "Share codes" "set up the other server, or move every tunnel, with one paste"
+    ui_item 7 "Self-Healing Network" "watch, explain and correct each tunnel (off until you turn it on)"
     ui_item 9 "Full test" "both servers, the path and every transport (run on the Iran server)"
     echo
     ui_section SYSTEM
@@ -4983,7 +5289,8 @@ main_menu(){
       4) doctor; read -t 30 -rp "  ▶ press ENTER to continue... " _ ;;
       5) update_self ;;
       6) share_menu ;;
-      7|8) warn "That option was removed (the link between the servers and its API)." ;;
+      7) heal_menu ;;
+      8) warn "That option was removed (the link between the servers and its API)." ;;
       9) lab_page ;;
       0|__eof__) echo; exit 0 ;;
       *) warn "Invalid." ;;

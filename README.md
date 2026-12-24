@@ -374,6 +374,56 @@ them; `brokennode cleanup` does it by hand. A rule another program added is not
 removed: Diagnose and the tunnel's log name it, with the command that removes
 it. For the exact answer about the foreign side, both servers need 2.8.6.
 
+## Self-Healing Network
+
+**Main menu → 7**, or `sudo brokennode heal`. Each tunnel can watch itself: ping,
+jitter and loss through the tunnel and beside it, its links, and this server's
+CPU, memory and tables. It learns what is usual for the tunnel (about 20 quiet
+minutes) and then says what is wrong, with the numbers behind it. It is **off
+until you turn it on**, per tunnel. One server is enough for everything below,
+with one exception: a download that was already open when the path began to drop
+large packets is cut to size by the server that sends it, so turn it on at both
+ends if those matter. New connections are right in both directions either way.
+
+| Mode | Measures and explains | Tests packet sizes | Changes |
+|---|---|---|---|
+| `off` | – | – | – |
+| `monitor` | yes | – | – |
+| `recommend` | yes | yes | – (says what would help) |
+| `manual` | yes | when you ask | when you ask |
+| `auto` (safe auto) | yes | yes | by itself, only what is safe for connected users |
+
+What it can change, always while the tunnel runs and without a restart:
+
+| Tunnel | Packet size | Who it counts for |
+|---|---|---|
+| udp, icmp, gre, gretap, ipip, sit, l2tp, wireguard | MTU of the route into the tunnel | everyone, at once |
+| kcp | kcp packet size | every link, at once; what this end sends |
+| tcp, mtcp, tcpnomux, ws | TCP segment size of the links | links made from then on; older ones are replaced once nobody is on them |
+| mptcp, sctp, tcptun | reported only | – |
+
+It also puts back the tunnel's own route, device or firewall rules when another
+program removed them (at most three times an hour, then it only reports).
+Every change is checked for three minutes against the minutes before it and
+undone if ping, loss or links got worse. Two undone changes in a day pause
+automatic changes; a rollback that fails stops them until you lift it. After a
+restart the tunnel starts with its config and safe auto brings a value it had
+verified back within about a minute; `heal apply NAME --save` writes it into
+the config, so that not even that is needed.
+
+    brokennode heal status                 one line per tunnel
+    brokennode heal mode NAME monitor      off, monitor, recommend, manual, auto
+    brokennode heal status NAME            everything it knows
+    brokennode heal test NAME              the largest packet that crosses
+    brokennode heal apply NAME             apply what it proposes
+    brokennode heal rollback NAME          back to the config's values
+    brokennode heal report NAME --json     for a file; no token or key in it
+    brokennode heal stop                   emergency stop on every tunnel here
+
+It never changes the transport, the encryption, or the server's own network,
+and never sends a flood: about one ping a second, and size tests within a
+budget (1 MB an hour).
+
 ## Full test of both servers
 
 **Full test** (main menu → 9, or `sudo BrokenNode lab`) runs on the Iran
@@ -511,6 +561,10 @@ addresses), `tun_local`, `tun_remote` (the pair on the tunnel — IPv6 for `sit`
 `tun_name`, `mtu`, `tun_ttl`, `gre_key`, `l2tp_tunnel_id`, `l2tp_session_id`,
 `l2tp_encap` (`udp`|`ip`), `l2tp_port`, `carrier_port` (`udp`/`icmp`). The server's `ports` are NATed across the tunnel; the client's
 `target_host` is where they land.
+
+`offload` (`udp`, `icmp`, `tcptun`, `kcp`; each server for itself): unset, many
+packets go through each system call where the kernel can; `off` sends them one
+at a time.
 
 Both ends must agree on the transport, the encryption layer and the
 transport-level settings.
@@ -1007,6 +1061,9 @@ BrokenNode import <code>                  # ساختن / بازگرداندن ا
 `tun_name`، `mtu`، `tun_ttl`، `gre_key`، `l2tp_tunnel_id`، `l2tp_session_id`،
 `l2tp_encap` (`udp`|`ip`)، `l2tp_port`، `carrier_port` (`udp`/`icmp`). پورت‌های `ports` سرور از روی تونل NAT می‌شوند و `target_host`
 کلاینت مقصد نهایی آن‌هاست.
+
+`offload` (در `udp`، `icmp`، `tcptun` و `kcp`؛ هر سرور جدا): به‌طور پیش‌فرض، اگر کرنل بتواند، در هر
+فراخوانی سیستم چندین بسته رد می‌شود؛ `off` بسته‌ها را یکی‌یکی می‌فرستد.
 
 دو طرف تونل باید روی ترنسپورت، لایهٔ رمزنگاری و تنظیمات سطح ترنسپورت توافق
 داشته باشند.
