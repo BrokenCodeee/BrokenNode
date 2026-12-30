@@ -7,7 +7,7 @@
 # ============================================================================
 set -uo pipefail
 
-VERSION="2.8.50"
+VERSION="2.8.51"
 # Bump when the sysctl tuning changes: hosts tuned by an older release pick
 # the new values up automatically (see auto_tune_once).
 TUNE_VERSION=3
@@ -2412,13 +2412,12 @@ doctor(){
         warnln "  ping is not installed — cannot test the peer (apt install iputils-ping)"
         warns=$((warns+1)); continue
       fi
-      # An icmp tunnel IS ping: its server end turns off the kernel's echo
-      # responder while it runs (otherwise the kernel would answer the tunnel's
-      # own packets), so that server does not reply to a normal ping. A failed
-      # ping to it is expected, not a fault, so skip the ping asserts for icmp.
-      if [ "$trans" = icmp ]; then
-        echo -e "  ${C_D}icmp carries traffic inside ping; the server end does not answer normal${C_N}"
-        echo -e "  ${C_D}ICMP echo while running, so a failed ping to it here is expected.${C_N}"
+      # An icmp tunnel IS ping: before 2.8.50 its server end answered no
+      # normal ping while it ran, and some hosts never do. An answer proves the
+      # path, so it is tested; silence is no fault there.
+      if [ "$trans" = icmp ] && ! ping -c 3 -i 0.2 -W 2 "$tr_ip" >/dev/null 2>&1; then
+        echo -e "  ${C_D}no ping answer through the tunnel. For icmp that is no fault by itself: a server${C_N}"
+        echo -e "  ${C_D}older than 2.8.50 answers none while the tunnel runs. 18) Diagnose tells more.${C_N}"
         continue
       fi
       local l1 l2
@@ -5210,6 +5209,7 @@ heal_tunnel(){
     esac
   done
 }
+# heal_menu — option 7: one switch, one button. Everything else is a page below.
 heal_menu(){
   need_root
   # Captured first: "heal" without a command exits 2, which pipefail would
@@ -5220,9 +5220,39 @@ heal_menu(){
     warn "This core is older than the manager — update it (main menu → Update) to use this page."
     heal_wait; return
   fi
-  local names i f sel
+  if [[ "$h" != *"on | off"* ]]; then heal_advanced; return; fi   # 2.8.50's core
+  local on
   while true; do
     banner; ui_crumb "Self-Healing Network"; echo
+    on=0; [ -e "$CFG_DIR/heal/ON" ] && [ ! -e "$CFG_DIR/heal/STOP" ] && on=1
+    if [ "$on" = 1 ]; then
+      echo -e "  Self-healing is ${C_G}ON${C_N}: every tunnel is watched, tested and corrected by itself."
+    else
+      echo -e "  Self-healing is ${C_R}OFF${C_N}."
+    fi
+    echo -e "  ${C_D}It corrects packet sizes and missing rules without a restart, and undoes what does${C_N}"
+    echo -e "  ${C_D}not help. What no setting can correct (a bad line, a full CPU) it tells you.${C_N}"
+    echo
+    "$BIN" heal now 2>&1 | sed 's/^/  /'
+    echo
+    if [ "$on" = 1 ]; then ui_item 1 "Turn OFF"; else ui_item 1 "Turn ON" "for every tunnel here, new ones too"; fi
+    ui_item 2 "Test and fix now" "up to a minute per tunnel; users stay connected"
+    ui_item 3 "Advanced" "one tunnel: measurements, modes, limits, history, report"
+    ui_item 0 "Back"
+    echo
+    case "$(menu_ask 'Choice')" in
+      1) if [ "$on" = 1 ]; then heal_run off; else heal_run on; fi; heal_wait;;
+      2) if [ "$on" = 1 ]; then heal_run fix; else warn "Turn it on first (1)."; fi; heal_wait;;
+      3) heal_advanced;;
+      0|''|__eof__) return;;
+      *) warn "not an option"; sleep 1;;
+    esac
+  done
+}
+heal_advanced(){
+  local names i f sel
+  while true; do
+    banner; ui_crumb "Self-Healing Network" "Advanced"; echo
     echo -e "  ${C_D}Watches each tunnel, explains what is wrong and, if you allow it, corrects packet${C_N}"
     echo -e "  ${C_D}sizes and puts back missing rules. Off until you turn it on, per tunnel.${C_N}"
     echo
@@ -5273,7 +5303,7 @@ main_menu(){
     ui_section TOOLS
     ui_item 4 "Health check" "BBR, ports, path MTU, versions, running cores"
     ui_item 6 "Share codes" "set up the other server, or move every tunnel, with one paste"
-    ui_item 7 "Self-Healing Network" "watch, explain and correct each tunnel (off until you turn it on)"
+    ui_item 7 "Self-Healing Network" "one switch: finds and corrects disruptions by itself"
     ui_item 9 "Full test" "both servers, the path and every transport (run on the Iran server)"
     echo
     ui_section SYSTEM

@@ -376,7 +376,24 @@ it. For the exact answer about the foreign side, both servers need 2.8.6.
 
 ## Self-Healing Network
 
-**Main menu → 7**, or `sudo brokennode heal`. Each tunnel can watch itself: ping,
+**Main menu → 7.** One switch and one button:
+
+| | |
+|---|---|
+| **1) Turn ON** | every tunnel on this server, and those you create later, is watched, tested and corrected by itself |
+| **2) Test and fix now** | does it at once, up to a minute per tunnel |
+| **3) Advanced** | one tunnel: measurements, modes, limits, history, report |
+
+Below the switch each tunnel has a line: no problem, what was corrected, or
+what is wrong and what would help. It corrects **packet sizes** and the
+tunnel's own **missing routes and rules**. A line that loses packets, a full
+CPU or a blocked protocol is not something a setting repairs: it tells you so.
+The same from the shell: `brokennode heal on`, `off`, `now`, `fix`. Turn it on
+on both servers.
+
+### How it works, and Advanced
+
+Each tunnel can watch itself: ping,
 jitter and loss through the tunnel and beside it, its links, and this server's
 CPU, memory and tables. It learns what is usual for the tunnel (about 20 quiet
 minutes) and then says what is wrong, with the numbers behind it. It is **off
@@ -434,6 +451,8 @@ both ends can run, IPv4 and IPv6, both directions, and says which works
 best for downloads and which for games, and why the others do not.
 Running tunnels are not touched; packages are installed only if you agree.
 The report is saved in `/root/brokennode-lab-*.txt` and `.json`.
+It grows with every step, and the test goes on if your terminal is closed or
+the SSH connection between the servers is cut for a while.
 
 ## Tuning for games
 
@@ -920,6 +939,22 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 و لاگ تانل آن را با دستور حذفش نشان می‌دهند. برای جواب دقیقِ سمت سرور خارج، هر دو
 سرور باید 2.8.6 باشند.
 
+## خودترمیم شبکه
+
+**منوی اصلی ← ۷.** یک کلید و یک دکمه:
+
+- **۱) Turn ON:** همهٔ تانل‌های این سرور، و هر تانلی که بعداً بسازی، خودکار زیر نظر گرفته،
+  تست و اصلاح می‌شوند.
+- **۲) Test and fix now:** همین الان تست و اصلاح می‌کند (تا یک دقیقه برای هر تانل). کاربرها
+  وصل می‌مانند.
+- **۳) Advanced:** همهٔ اندازه‌گیری‌ها، حالت‌ها، محدودیت‌ها، تاریخچه و گزارش هر تانل.
+
+زیر کلید برای هر تانل یک خط می‌بینی: مشکلی نیست، چه چیزی اصلاح شد، یا چه مشکلی هست و چه
+چیزی کمک می‌کند. این بخش **اندازهٔ بسته** و **مسیر و قوانین پاک‌شدهٔ خود تانل** را اصلاح
+می‌کند. خطی که بسته گم می‌کند، CPU پر یا پروتکل بسته‌شده با تنظیمات درست نمی‌شود و همان را
+به تو می‌گوید. از خط فرمان: `brokennode heal on`، `off`، `now`، `fix`. روی هر دو سرور
+روشنش کن.
+
 ## تست کامل هر دو سرور
 
 **تست کامل** (منوی اصلی ← ۹، یا `sudo BrokenNode lab`) روی سرور ایران اجرا می‌شود. آدرس
@@ -928,6 +963,8 @@ reality هر گواهی را می‌پذیرد)؛ همهٔ نسخه‌هایی �
 تست می‌کند و می‌گوید کدام برای دانلود و کدام برای بازی بهتر است و چرا بقیه کار نمی‌کنند.
 تانل‌های فعال دست نمی‌خورند و پکیج فقط با اجازهٔ شما نصب می‌شود. گزارش در
 `/root/brokennode-lab-*.txt` و `.json`.
+گزارش بعد از هر مرحله کامل‌تر می‌شود، و اگر ترمینالت بسته شود یا SSH بین دو سرور مدتی قطع شود
+تست ادامه پیدا می‌کند.
 
 ## تنظیم برای بازی
 

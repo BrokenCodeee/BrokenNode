@@ -3,6 +3,55 @@
 Newest first. **Update both servers** of a tunnel to the same release: the
 two ends now check each other's version and the menu warns when they differ.
 
+## 2.8.51
+
+Self-Healing in two keys, and a review of the whole core with its bugs fixed.
+Configs and the wire format are those of 2.8.50, and either end may be updated
+first.
+
+### Self-Healing in two keys (menu 7)
+- **One switch** turns it on for every tunnel on the server, and for tunnels
+  created later. **One button** tests every tunnel and corrects it at once.
+- A line in plain words for each tunnel: no problem, what was corrected, or
+  what is wrong and what would help.
+- Everything that was on the page is under **Advanced**, unchanged.
+- From the shell: `brokennode heal on`, `off`, `now`, `fix`.
+
+### Fixed in the tunnels
+- **kcp lost packets on a path that had lost none.** The end that listens took
+  every link's packets into the system's default 208 KB buffer, whatever was
+  configured, and dropped what a busy moment sent beyond it. It now has 8 MB
+  (1 MB in gaming mode). In the lab, 16 users at full speed for 6 seconds:
+  about 10,000 datagrams dropped before, none now, and about three times the
+  speed. The same for wireguard with its disguise on.
+- **tcp, ws and the other stream transports, reverse:** on a path that keeps
+  cutting connections, the pause before connecting again grew to half a
+  minute. It stays under about 5 seconds. In the lab, with every connection cut
+  after 3 seconds: the longest time without a tunnel fell from 21 s to 7 s.
+- **udp, icmp (and tcptun):** each DNS lookup or port scan over a UDP port held
+  a socket for a minute; now 5 seconds, as on the other transports.
+- **l2tp:** where the path carries less than 1454 bytes, the tunnel's packets
+  went out in two pieces, which many networks drop. Its size is now lowered to
+  what passes when the tunnel starts (a set `mtu` is kept). Update both ends
+  soon after each other here: until then, on such a path, UDP packets of full
+  size from the older end do not arrive.
+- **Diagnose** took firewall rules about another device, a connection limit or
+  a text filter for rules about your port, and said "open" or "BLOCKED"
+  wrongly. It now reads the whole rule, and the chains other programs add.
+
+### Fixed elsewhere
+- **Full test (menu 9):** when the SSH connection to the foreign server was
+  cut, every test after it failed with "no free ports", or the run stopped with
+  "EOF". It now connects again, repeats the part that was cut, and says how
+  often and when SSH was cut, which is a finding about the path by itself. If
+  the server does not come back within 3 minutes it ends with a report.
+- **Full test:** goes on when your own terminal is closed, and writes its
+  report after every step instead of only at the end.
+- Self-Healing blamed the tunnel for a line that loses packets: at 5% loss one
+  time in five, at 3% more than half, with the advice to change the transport.
+  It now names the tunnel only when the difference is certain (under 1% wrong)
+  and otherwise says that more probes are needed.
+
 ## 2.8.50
 
 Configs, tokens and the wire format of data are unchanged; 2.8.49 on the other
